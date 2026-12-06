@@ -257,12 +257,13 @@ theorem compile (tm : Turing.MultiTapeTM k Bool S) :
     rw [eq,hout]; rfl
 
 
-/-- Polynomial preprocessing on the original input followed by the native
-Boolean decider. Repeated bounded simulations avoid needing to compute a
+/-- Polynomial preprocessing followed by a native computation. The Boolean
+answer is the last symbol emitted, or false on empty output. Repeated bounded simulations avoid needing to compute a
 time limit or a convergence rate. -/
 theorem preprocess {X : Type} {src dst : X → Bits} (enc : Stack.Poly src dst) :
-    ∃ (P : Program) (d : ℕ), ∀ x b t s, M.ComputesInTimeAndSpace (dst x) [b] t s →
-      ∃ u ≤ ((src x).length+t+2)^d, Clock.First (motor P) (start P (src x)) u b := by
+    ∃ (P : Program) (d : ℕ), ∀ x ys t s, M.ComputesInTimeAndSpace (dst x) ys t s →
+      ∃ u ≤ ((src x).length+t+2)^d,
+        Clock.First (motor P) (start P (src x)) u (ys.reverse.headD false) := by
   obtain ⟨R,run⟩ := compile M
   let D := decision R
   let answer (x : X) (k : ℕ) :=
@@ -272,7 +273,8 @@ theorem preprocess {X : Type} {src dst : X → Bits} (enc : Stack.Poly src dst) 
     have h := Stack.Poly.refl (fun z : X × ℕ => Stack.pack (src z.1) (Stack.unary z.2))
     exact (Stack.Poly.simulate D h.right (h.left.trans (enc.reindex Prod.fst))).left
   obtain ⟨P,d,hp⟩ := Stack.Poly.search_machine trial
-  refine ⟨decision P,d, fun x b t s ok => ?_⟩
+  refine ⟨decision P,d, fun x ys t s ok => ?_⟩
+  let b := ys.reverse.headD false
   obtain ⟨n,hn,first,out⟩ := run _ _ _ _ ok
   have hit : Clock.First (motor D) (start D (dst x)) n b := (decision_first first out).1
   have results (j) : answer x j = if n ≤ j then [b] else [] := by
