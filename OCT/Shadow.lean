@@ -10,7 +10,7 @@ degree-j monomials are stored. Multiplication goes from one level to
 the next, without indexing all ordered sequences of choices. -/
 namespace OCT.Shadow
 
-variable {U S T K Γ : Type} [Fintype S] [Fintype T] [Field K]
+variable {U S T K Γ : Type} [Fintype S] [Fintype T]
 variable [DecidableEq S] [DecidableEq T]
 
 abbrev Row (S T : Type) (j : ℕ) := Sym S j × Sym T j
@@ -18,6 +18,9 @@ abbrev Row (S T : Type) (j : ℕ) := Sym S j × Sym T j
 theorem row_count (j : ℕ) : Fintype.card (Row S T j) =
     (Fintype.card S + j - 1).choose j * (Fintype.card T + j - 1).choose j := by
   simp [Row, Sym.card_sym_eq_choose]
+
+section
+variable [CommSemiring K]
 
 def monomial (p : S → K) (q : T → K) {j : ℕ} (u : Row S T j) : K :=
   (u.1.val.map p).prod * (u.2.val.map q).prod
@@ -68,7 +71,7 @@ theorem eval_coeff (a : U → S → K) (b : U → T → K) (p : S → K) (q : T 
   | cons u us ih =>
     simp only [List.length_cons, coeff, eval_step, ih, List.map_cons, List.prod_cons]
 
-variable [LinearOrder U] [LinearOrderedCommGroupWithZero Γ]
+variable [LinearOrder U]
 
 def column (a : U → S → K) (b : U → T → K) (j : ℕ) (Y : Finset U) :=
   coeff a b j (Y.sort (· ≤ ·))
@@ -81,6 +84,10 @@ theorem eval_column (a : U → S → K) (b : U → T → K) (p : S → K) (q : T
   unfold Finset.prod
   rw [← Finset.sort_eq Y (· ≤ ·)]
   rfl
+
+end
+
+variable [LinearOrder U] [Field K] [LinearOrderedCommGroupWithZero Γ]
 
 def Separates (v : Valuation K Γ) (a : U → S → K) (b : U → T → K)
     (X : Finset U) : Prop :=
