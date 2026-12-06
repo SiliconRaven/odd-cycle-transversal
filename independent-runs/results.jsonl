@@ -1,0 +1,6 @@
+{"elapsed_ns":79863100,"file":"bowtie-0.txt","yes":false}
+{"colors":[null,1,0,1,0],"elapsed_ns":69576500,"file":"bowtie.txt","yes":true}
+{"colors":[],"elapsed_ns":125400,"file":"empty.txt","yes":true}
+{"elapsed_ns":567201400,"file":"gap-2.txt","yes":false}
+{"colors":[1,1,1,0,null,null,null,0,0],"elapsed_ns":61873300,"file":"gap-3.txt","yes":true}
+{"elapsed_ns":19316000,"file":"k4.txt","yes":false}
