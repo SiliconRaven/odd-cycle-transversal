@@ -95,6 +95,8 @@ The local replay returned `Lean default kernel accepts the solution`. It used Le
 
 ## License and citation
 
-The original code, proofs and manuscript are licensed under the [Apache License 2.0](LICENSE). External dependencies and cited materials retain their own licenses.
+The [preprint](paper.pdf) and its [LaTeX source](paper.tex) are available under your choice of [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) or the [Apache License 2.0](LICENSE). If you share the paper under CC BY 4.0, credit SiliconRaven, link to the license and indicate any changes.
+
+All other original material in this repository, including the code, Lean proofs and research notes, remains under the [Apache License 2.0](LICENSE). External dependencies and cited materials retain their own licenses.
 
 Please cite the preprint as SiliconRaven, *Odd Cycle Transversal in Subexponential Parameterized Time* (2026).
