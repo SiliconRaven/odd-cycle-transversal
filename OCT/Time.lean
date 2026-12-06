@@ -271,4 +271,22 @@ theorem quantitative {A B : ℝ} {c C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (h
       6 * (12 * coefficient A c + 3 * C * B) * octRate k :=
   best_quantitative (coefficient_nonneg hA c) hB hC hf
 
+/-- A budget for the single integer-selected configuration, uniform
+in input length and in every admissible isolation-list resource. -/
+theorem index_budget {A B : ℝ} {c C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (hC : 0 < C) (hf : ∀ n, 0 ≤ f n) (hr : ∀ᶠ n : ℕ in atTop, f n ≤ B * satRate n) :
+    ∀ᶠ k : ℕ in atTop, ∀ I L : ℕ, (L : ℝ) ≤ exp (A * log ((k : ℝ) + 3) ^ 2) →
+      (work k I L c C f (index (k+1)) : ℝ) ≤
+        (I + 2 : ℝ) ^ (3 * c + 3) * exp (6 * (12 * coefficient A c + 3 * C * B) * octRate k) := by
+  filter_upwards [index_rate (coefficient_nonneg hA c) hB hC hr] with k hk
+  intro I L hL
+  let i := index (k+1)
+  have h : work k I L c C f i ≤ (Nat.log 2 (k+1) + 1) * (work k I L c C f i + 1) :=
+    (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  calc
+    _ ≤ (((Nat.log 2 (k+1) + 1) * (work k I L c C f i + 1) : ℕ) : ℝ) := by exact_mod_cast h
+    _ ≤ (I + 2 : ℝ) ^ (3 * c + 3) * exp (cost (coefficient A c) C f (k + 1) i) :=
+      component_bound hA hf hL
+    _ ≤ _ := by gcongr
+
 end OCT.Time
