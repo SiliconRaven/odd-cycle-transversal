@@ -128,4 +128,151 @@ theorem unpack_run (s : Store R) {i j h : R}
   rw [e] at run
   exact run.mono (by simp [u, put]; omega)
 
+/-- Prepend the source to the destination using a scratch stack. -/
+def move (i j h : R) : Cmd R := .seq (rev i h) (rev h j)
+
+theorem move_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h) (eh : s h = []) :
+    Within (move i j h) s (put (put s i []) j (s i ++ s j))
+      (10 * (s i).length + 2) := by
+  let t := put (put s i []) h ((s i).reverse ++ s h)
+  have e : put (put t h []) j ((t h).reverse ++ t j) =
+      put (put s i []) j (s i ++ s j) := by
+    funext k
+    simp [t, put, Function.update_apply, jh, ij.symm, eh]
+    grind
+  have run := (rev_run s ih).seq (rev_run t jh.symm)
+  rw [e] at run
+  exact run.mono (by simp [t, put, eh]; omega)
+
+/-- Move the pair before unpacking so that i receives the left component. -/
+def split (i j h : R) : Cmd R := .seq (move i j h) (unpack j i h)
+
+theorem split_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h)
+    (eh : s h = []) (ej : s j = []) {a b : Bits} (ei : s i = pack a b) :
+    Within (split i j h) s (put (put s i a) j b)
+      (40 * (a.length + b.length + 1)) := by
+  let t := put (put s i []) j (s i ++ s j)
+  have go := unpack_run t ij.symm jh ih (by simp [t, put, jh.symm, ih.symm, eh])
+    (by simp [t, put, ij]) (a := a) (b := b) (by simp [t, put, ej, ei])
+  have e : put (put t j b) i a = put (put s i a) j b := by
+    funext k
+    simp [t, put, Function.update_apply]
+    grind
+  rw [e] at go
+  exact ((move_run s ij ih jh eh).seq go).mono (by simp [ei]; omega)
+
+private def dupStep (i j h : R) : Cmd R :=
+  readBit h fun x => .seq (.push i x) (.push j x)
+
+private theorem dup_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h) :
+    Within (.loop h (dupStep i j h)) s
+      (put (put (put s h []) i ((s h).reverse ++ s i)) j ((s h).reverse ++ s j))
+      (7 * (s h).length + 1) := by
+  generalize eh : s h = a
+  induction a generalizing s with
+  | nil =>
+    simp only [List.reverse_nil, List.nil_append, List.length_nil, Nat.mul_zero, Nat.zero_add]
+    simp only [← eh, put, Function.update_eq_self]
+    exact ⟨1, le_rfl, .done eh⟩
+  | cons x xs ind =>
+    let u := put s h xs
+    let v := put u i (x :: u i)
+    let t := put v j (x :: v j)
+    have step : Exec (dupStep i j h) s t 6 := by
+      apply readBit_run eh (n := 4)
+      exact (Exec.push u i x).seq (Exec.push v j x)
+    obtain ⟨n, hn, run⟩ := ind t (by simp [t, v, u, put, ih.symm, jh.symm])
+    have e : put (put (put t h []) i (xs.reverse ++ t i)) j (xs.reverse ++ t j) =
+        put (put (put s h []) i ((x :: xs).reverse ++ s i)) j ((x :: xs).reverse ++ s j) := by
+      funext k
+      simp [t, v, u, put, Function.update_apply, List.append_assoc, ih, jh, ij, ij.symm]
+      grind
+    rw [← e]
+    exact ⟨1 + 6 + n, by simp; omega, .more (by simp [eh]) step run⟩
+
+/-- Copy onto j, restoring the source and the empty scratch stack. -/
+def copy (i j h : R) : Cmd R := .seq (rev i h) (.loop h (dupStep i j h))
+
+theorem copy_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h) (eh : s h = []) :
+    Within (copy i j h) s (put s j (s i ++ s j)) (12 * (s i).length + 2) := by
+  let t := put (put s i []) h ((s i).reverse ++ s h)
+  have e : put (put (put t h []) i ((t h).reverse ++ t i)) j ((t h).reverse ++ t j) =
+      put s j (s i ++ s j) := by
+    funext k
+    simp [t, put, Function.update_apply, ih, jh, ij.symm, eh]
+    grind
+  have run := (rev_run s ih).seq (dup_run t ij ih jh)
+  rw [e] at run
+  exact run.mono (by simp [t, put, eh]; omega)
+
+private def encodeStep (h j : R) : Cmd R :=
+  readBit h fun x => .seq (.push j x) (.push j true)
+
+private theorem encode_run (s : Store R) {h j : R} (hj : h ≠ j) :
+    Within (.loop h (encodeStep h j)) s
+      (put (put s h []) j ((s h).reverse.flatMap (fun x => [true, x]) ++ s j))
+      (7 * (s h).length + 1) := by
+  generalize eh : s h = a
+  induction a generalizing s with
+  | nil =>
+    simp only [List.reverse_nil, List.flatMap_nil, List.nil_append, List.length_nil,
+      Nat.mul_zero, Nat.zero_add]
+    simp only [← eh, put, Function.update_eq_self]
+    exact ⟨1, le_rfl, .done eh⟩
+  | cons x xs ind =>
+    let u := put s h xs
+    let v := put u j (x :: u j)
+    let t := put v j (true :: v j)
+    have step : Exec (encodeStep h j) s t 6 := by
+      apply readBit_run eh (n := 4)
+      exact (Exec.push u j x).seq (Exec.push v j true)
+    obtain ⟨n, hn, run⟩ := ind t (by simp [t, v, u, put, hj])
+    have e : put (put t h []) j (xs.reverse.flatMap (fun x => [true, x]) ++ t j) =
+        put (put s h []) j ((x :: xs).reverse.flatMap (fun x => [true, x]) ++ s j) := by
+      funext k
+      simp [t, v, u, put, Function.update_apply, List.flatMap_append, List.append_assoc, hj.symm]
+      grind
+    rw [← e]
+    exact ⟨1 + 6 + n, by simp; omega, .more (by simp [eh]) step run⟩
+
+/-- Place the packed pair on j without traversing the right component. -/
+def wrap (i j h : R) : Cmd R :=
+  .seq (rev i h) (.seq (.push j false) (.loop h (encodeStep h j)))
+
+theorem wrap_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h) (eh : s h = []) :
+    Within (wrap i j h) s (put (put s i []) j (pack (s i) (s j)))
+      (12 * (s i).length + 4) := by
+  let t := put (put s i []) h ((s i).reverse ++ s h)
+  let u := put t j (false :: t j)
+  have sep : Within (.push j false) t u 2 := ⟨2, le_rfl, .push t j false⟩
+  have e : put (put u h []) j ((u h).reverse.flatMap (fun x => [true, x]) ++ u j) =
+      put (put s i []) j (pack (s i) (s j)) := by
+    funext k
+    simp [u, t, put, pack, Function.update_apply, jh.symm, jh, ij.symm, eh]
+    grind
+  have run := (rev_run s ih).seq (sep.seq (encode_run u jh.symm))
+  rw [e] at run
+  exact run.mono (by simp [u, t, put, jh.symm, eh]; omega)
+
+/-- Combine two registers into a packed pair on i. -/
+def join (i j h : R) : Cmd R := .seq (wrap i j h) (move j i h)
+
+theorem join_run (s : Store R) {i j h : R}
+    (ij : i ≠ j) (ih : i ≠ h) (jh : j ≠ h) (eh : s h = []) :
+    Within (join i j h) s (put (put s i (pack (s i) (s j))) j [])
+      (40 * ((s i).length + (s j).length + 1)) := by
+  let t := put (put s i []) j (pack (s i) (s j))
+  have go := move_run t ij.symm jh ih (by simp [t, put, jh.symm, ih.symm, eh])
+  have e : put (put t j []) i (t j ++ t i) = put (put s i (pack (s i) (s j))) j [] := by
+    funext k
+    simp [t, put, Function.update_apply, ij]
+    grind
+  rw [e] at go
+  exact ((wrap_run s ij ih jh eh).seq go).mono (by simp [t, put]; omega)
+
 end OCT.Stack
