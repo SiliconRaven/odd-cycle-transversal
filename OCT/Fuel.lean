@@ -96,26 +96,71 @@ theorem run_done {dec : SAT} {ticks : Cost} {cap : Nat} (ok : Spec lim dec ticks
   have hcap : oracleBound ticks (arity G n J) cap := by rwa [e]
   exact ok.ready t _ Q hw ha ((hcap Q hw ha (by simpa only [e] using hl)).trans ht)
 
+/-- Unary variable indices, clause headers, signs and copying the
+result onto the input tape. -/
+def inputCharge (n clauses : Nat) := 64*(n+1)*(clauses+1)
+
 /-- The visit, reconstruction of its query lists, and timeout checks
 each make at most one time-sliced call per trace entry. This full-scan
 charge also pays for the extra pass over both lists. A call receives
 at most t ticks and one timeout check even if no answer is available. -/
-def work := 4 * RegionSearch.work (backend lim t) G hg k n rs (fun _ _ => t+1)
+def work := 4 * RegionSearch.work (backend lim t) G hg k n rs
+  (fun m Q => t+1 + inputCharge m Q.length)
 
 theorem calls_le (hsize : ∀ J ∈ rs, 23*(Fintype.card W + J.card) ≤ n) :
     3 * RegionSearch.callCount (backend lim t) G hg k n rs ≤ 3 * (rs.length*(n+1)) :=
   Nat.mul_le_mul_left _ (RegionSearch.callCount_le _ _ _ _ _ _ hsize)
 
+private theorem charge_bound (g r n t z : Nat) (e : g+r+n+t+2 ≤ z) :
+    4*(1 + r*(RegionSearch.scanBound (g+n+2) +
+      (n+1)*(t+1 + inputCharge n (RegionSearch.clauseCap n)))) ≤ z^30 := by
+  have hz : 2 ≤ z := by omega
+  have pos : 1 ≤ z := by omega
+  have hh : z ≤ z^3 := by simpa using Nat.pow_le_pow_right pos (by decide : 1 ≤ 3)
+  have cap : RegionSearch.clauseCap n + 1 ≤ 111*z^2 := by
+    unfold RegionSearch.clauseCap
+    have s : n ≤ z := by omega
+    have x : z ≤ z^2 := by simpa using Nat.pow_le_pow_right pos (by decide : 1 ≤ 2)
+    have y : (2*n)^2 ≤ 4*z^2 := by
+      calc
+        _ ≤ (2*z)^2 := by gcongr
+        _ = _ := by ring
+    omega
+  have costs : t+1 + inputCharge n (RegionSearch.clauseCap n) ≤ z^16 := by
+    have l : 7105 ≤ z^13 :=
+      (by decide : 7105 ≤ 2^13).trans (Nat.pow_le_pow_left hz _)
+    unfold inputCharge
+    calc
+      _ ≤ z^3 + 64*z*(111*z^2) := by gcongr <;> omega
+      _ = 7105*z^3 := by ring
+      _ ≤ z^13*z^3 := by gcongr
+      _ = _ := by ring
+  have scan : RegionSearch.scanBound (g+n+2) ≤ z^23 := by
+    have l : 131072 ≤ z^17 :=
+      (by decide : 131072 ≤ 2^17).trans (Nat.pow_le_pow_left hz _)
+    unfold RegionSearch.scanBound
+    calc
+      _ ≤ z^17*z^6 := by gcongr; omega
+      _ = _ := by ring
+  have one : 1 ≤ z^24 := Nat.one_le_pow _ _ pos
+  have small : z^18 ≤ z^24 := Nat.pow_le_pow_right pos (by decide)
+  have twelve : 12 ≤ z^6 :=
+    (by decide : 12 ≤ 2^6).trans (Nat.pow_le_pow_left hz _)
+  calc
+    _ ≤ 4*(1+z*(z^23+z*z^16)) := by gcongr <;> omega
+    _ = 4*(1+z^24+z^18) := by ring
+    _ ≤ 12*z^24 := by omega
+    _ ≤ z^6*z^24 := by gcongr
+    _ = _ := by ring
+
 theorem work_le (hsize : ∀ J ∈ rs, 23*(Fintype.card W + J.card) ≤ n) :
     work lim t G hg k n rs ≤ (Fintype.card W + Fintype.card H + rs.length + n + t + 2)^30 := by
-  let z := Fintype.card W + Fintype.card H + rs.length + n + t + 2
-  have h := RegionSearch.work_poly (backend lim t) G hg k n rs (fun _ _ => t+1) (t+1)
-    hsize (fun _ _ _ _ => le_rfl)
-  have four : 4 ≤ z^3 := (by decide : 4 ≤ 2^3).trans (Nat.pow_le_pow_left (by omega) _)
-  calc
-    _ ≤ 4*((Fintype.card W + Fintype.card H + rs.length + n + 2)^26*(t+1+1)) :=
-      Nat.mul_le_mul_left _ h
-    _ ≤ z^3*(z^26*z) := by gcongr <;> omega
-    _ = z^30 := by rw [← pow_succ, ← pow_add]
+  have hc : oracleBound (fun m Q => t+1 + inputCharge m Q.length) n
+      (t+1 + inputCharge n (RegionSearch.clauseCap n)) := by
+    intro Q _ _ len
+    dsimp only [inputCharge]
+    gcongr
+  have h := RegionSearch.work_le (backend lim t) G hg k n rs _ _ hsize hc
+  exact (Nat.mul_le_mul_left 4 h).trans (charge_bound _ _ _ _ _ le_rfl)
 
 end OCT.Fuel
