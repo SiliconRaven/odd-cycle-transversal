@@ -2,9 +2,10 @@
 
 **可以。** 仓库有两条无需任何算法假设的 Lean 定理。它们分别给出一台固定的确定性多带图灵机，求解一般无向简单图的删点二分化和删边二分化。时间直接计数首次停机前的机器转移。
 
+- [英文预印本](paper.pdf) · [LaTeX 源稿](paper.tex)
 - [无条件主定理](OCT/Unconditional.lean)
 - [数学证明](PROOF.md)和[逐节核验索引](FORMALIZATION.md)
-- [独立删点 IOCT 的双向等价与条件下界](IOCT.md)
+- [独立研究笔记 · IOCT 的双向等价与条件下界](IOCT.md)
 - [可执行的图算法、样例和运行结果](#实际跑图)
 
 ## 结论
@@ -18,11 +19,11 @@ $$
 
 指数公式适用于充分大的 $k$。Lean 定理同时覆盖小预算、空图和 $k\ge n$。停机位给出正确的有解或无解判断。有解时，删点版输出删点集和着色，删边版输出原图的删边集。
 
-这回答了 [*After ETH* 第 13 节](https://arxiv.org/html/2612.03668v1#S13) 列出的两个问题。要求被删顶点互不相邻的 Independent OCT 仍在本证明范围之外。我们没有确认学术优先权或获得人工同行评审。
+这回答了 [*After ETH* 第 13 节第 1 问](https://arxiv.org/html/2612.03668v1#S13)中的删点和删边两项。第三项 Independent OCT 要求被删顶点互不相邻。它能否按预算次指数求解仍然开放。[配套笔记](IOCT.md)给出了与二分图双端点独立割的等价性，以及在收敛阈值可计算时对团问题的推论。
 
 **无条件**指主定理没有算法前提。它使用 Lean 的三个标准公理，以及有证明的数学库定理。割覆盖算法在项目内构造，SAT 算法来自锁定版本的 [CSLib Frontier 计数定理](https://github.com/cslib-community/cslib-frontier/blob/225558fa01522cc77217ded9ca1f576067756409/CslibFrontier/Computability/Complexity/FineGrained/CountingNativeModelCount.lean)。导出和内核重放包含这些依赖。
 
-[较早的归约](OCT/Result.lean)还有一个更紧的定量结论。如果 SAT 能达到指数 $O(N\log\log N/\sqrt{\log N})$，OCT 的指数可降到 $O(k\log\log k/(\log k)^{1/4})$。本次接入的 SAT 定理中 $\log\log N$ 有平方，所以**更紧的界仍有条件**。
+[较早的归约](OCT/Result.lean)还有一个更紧的定量结论。如果 SAT 能达到指数 $O(N\log\log N/\sqrt{\log N})$，OCT 的指数可降到 $O(k\log\log k/(\log k)^{1/4})$。本次接入的 SAT 定理中 $\log\log N$ 有平方，所以**在本仓库的 Lean 证明中，更紧的界仍有条件**。
 
 ## 为什么能绕开逐个枚举配色
 
@@ -80,3 +81,9 @@ leanchecker --from-export .tools/unconditional.ndjson
 ~~~
 
 本机重放返回 `Lean default kernel accepts the solution`。导出文件约 632 MB，留在本机，未纳入 Git。此检查使用 Lean 自身的内核。
+
+## 署名、AI 参与和许可
+
+我以 GitHub 用户名 [SiliconRaven](https://github.com/SiliconRaven) 为笔名。我选定问题并指导研究。OpenAI Codex 等 AI 工具参与了数学推导、Lean 形式化和稿件写作。Codex 执行了构建和证明重放。我尚未独立核对所有数学细节。预印本尚未经同行评审，学术优先权也未确认。
+
+本项目的原创代码、证明和稿件适用 [Apache License 2.0](LICENSE)。外部依赖和引用的材料保留各自的许可。引用预印本时请使用署名 SiliconRaven 和标题 *Odd Cycle Transversal in Subexponential Parameterized Time*。

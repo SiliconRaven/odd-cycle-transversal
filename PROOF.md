@@ -338,6 +338,9 @@ in the indeterminates used in §4 is expanded across distinct arc labels.
 
 ## 7. Covering a whole separator
 
+For a related covering argument on downward-closed families, see
+[Koana, Kumabe and Nederlof, Lemma 3.1](https://arxiv.org/html/2612.05927v1#S3).
+
 First output all sets on levels $0,\ldots,b-1$. This covers $X$ whenever
 $|X|<b$. Otherwise let $\mathcal F=\mathcal F_b$ and
 $B=\lceil100m^2/b^2\rceil$. For any subset $J$ of a member of $\mathcal F$
@@ -615,7 +618,7 @@ quantifiers.
 
 ### 11.1. Deterministic cut covering
 
-We adapt [Koana and Kumabe, §§3–5](https://arxiv.org/html/2609.29141v1)
+We adapt [Koana and Kumabe, §§3–6](https://arxiv.org/html/2609.29141v1)
 using geometric evaluation over the rationals. All rank tests use integer
 matrices. Here $n$ is the order of the directed input and $S,T$ are the
 two disjoint terminal sets. Put $p=|S|+|T|$. A nonterminal is essential

@@ -1,4 +1,7 @@
 \documentclass[11pt,a4paper]{article}
+\ifdefined\pdfinfoomitdate\pdfinfoomitdate=1\fi
+\ifdefined\pdftrailerid\pdftrailerid{}\fi
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=15\fi
 
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
@@ -40,34 +43,38 @@
 \newcommand{\row}{\mathrm{row}}
 \DeclareMathOperator{\rank}{rank}
 
+\hypersetup{
+    pdftitle={Odd Cycle Transversal in Subexponential Parameterized Time},
+    pdfauthor={SiliconRaven},
+    pdfcreator={LaTeX},
+    pdfproducer={pdfTeX}
+}
 \title{Odd Cycle Transversal in Subexponential Parameterized Time}
-\author{Research Manuscript\thanks{Accompanied by a machine-checked Lean~4 formalization of the unconditional multitape Turing-machine first-halt bounds (\texttt{OCT/Unconditional.lean}) and conditional transfer theorems (\texttt{OCT/Result.lean}). This manuscript has not undergone formal peer review.}}
+\author{SiliconRaven\thanks{Research preprint, not peer reviewed. I use my GitHub username as a pen name.
+    This manuscript is licensed under the \href{https://www.apache.org/licenses/LICENSE-2.0}{Apache License, Version 2.0}.
+    The Lean proofs and examples are at \url{https://github.com/SiliconRaven/odd-cycle-transversal}.}}
 \date{December 6, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We prove that \oct{} (OCT) and \eb{} on general finite undirected simple graphs admit uniform deterministic subexponential parameterized algorithms. Specifically, fixed deterministic multitape Turing machines decide and solve both problems (outputting a certified deletion set and $2$-coloring when feasible) in worst-case time
+For both \oct{} (OCT) and \eb{}, we prove the existence of a fixed deterministic multitape Turing machine that decides every finite undirected simple graph instance. On a yes-instance the vertex algorithm outputs a deletion set and a two-coloring of the remaining graph. The edge algorithm outputs an edge deletion set. The worst-case time to first halt is
 \[
     (n+2)^{O(1)}\,2^{O\!\left(k(\log\log k)^{3/2}/(\log k)^{1/4}\right)}
     \;=\; (n+2)^{O(1)}\,2^{o(k)}
 \]
-for $n$-vertex graphs and binary deletion budget $k$. This answers two of the three open problems posed in Section~13 of \emph{After ETH} (Kundu et al., 2026), leaving \ioct{} open.
+for $n$ vertices and a binary deletion budget $k$. This answers two parts of Question~1 in Section~13 of \emph{After ETH} (Kundu et al., 2026).
 
-Our core contribution is a uniform \emph{transfer theorem}: given deterministic polynomial-time directed cut covering and any deterministic $2^{o(N)}|F|^{O(1)}$-time \sat{} decider, both problems run in $(n+2)^{O(1)}2^{o(k)}$ time (and a \sat{} exponent of $O(N\log\log N/\sqrt{\log N})$ improves the OCT exponent to $O(k\log\log k/(\log k)^{1/4})$). To bypass both the $3^k$ coloring enumeration of iterative compression and the $O(k^3)$ vertex blowup of polynomial kernels, we pair a forward path matrix with sink-only vertex copies (at $z=1$) and a reverse transfer matrix $T(z)=(D-zA)^{-1}B$ in a formal variable $z$. Valuation-regular Gaussian elimination over the local ring $\cO_0\subset\Q(z)$ simultaneously retains \emph{every} $b$-subset of the \emph{same} canonical minimum separator $X$; frequency thresholding then covers all of $X$ using $2^{O(b\log(2m/b))}$ regions of size $O(m^2/b)$, each encoded on the original graph as a \sat{} instance on $O(m^2/b)$ variables. Discharging cut covering via folded matching matrices (adapting Koana and Kumabe) and \sat{} via CSLib Frontier's formalized width-$3$ model counter yields the unconditional bound. All machine-step theorems are formalized in Lean~4 using only standard axioms.
+The main step starts from a known transversal of size $m=k+1$. For each $1\le b\le m$, we construct at most $2^{O(b\log(2m/b))}$ instances of \sat{} on $O(m^2/b)$ variables each. Two path matrices and elimination by order of vanishing produce short lists containing every small subset of \emph{one and the same} minimum separator. A frequency bound then yields a family of small vertex sets, one of which contains the separator. We prove the time bound in Lean~4, using a deterministic cut-covering construction and CSLib Frontier's fixed-width model counter. A stronger \sat{} bound improves the exponent to $O(k\log\log k/(\log k)^{1/4})$.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
 
-Given a finite undirected simple graph $G=(V,E)$ and a budget $k\in\N$, \oct{} (OCT) asks for at most $k$ vertices whose deletion leaves a bipartite graph; \eb{} asks for at most $k$ edges whose deletion leaves a bipartite graph. Reed, Smith, and Vetta~\cite{RSV04} proved that OCT is fixed-parameter tractable via iterative compression in $O(3^k knm)$ time, and Kratsch and Wahlstr\"om~\cite{KW14,KW20} obtained a randomized polynomial kernel via matroid representations and $O((|S|+|T|)^3)$-vertex cut-covering sets, which Koana and Kumabe~\cite{KK26} recently derandomized.
+On a graph $G=(V,E)$, \oct{} asks whether deleting at most $k$ vertices leaves a bipartite graph. \eb{} asks the same question for edge deletions. Reed, Smith, and Vetta~\cite{RSV04} gave a fixed-parameter algorithm for OCT by iterative compression. Kratsch and Wahlstr\"om gave a randomized polynomial kernel for OCT~\cite{KW14} and a cubic bound on the size of a directed cut-covering set in terms of the number of terminals~\cite{KW20}. Koana and Kumabe~\cite{KK26} derandomized cut covering.
 
-Under the Exponential Time Hypothesis (ETH), neither problem admits a $2^{o(k)}n^{O(1)}$-time algorithm on general graphs. Following recent deterministic subexponential-time fixed-width CNF counting algorithms~\cite{OpenAI26,Anthropic26,CSLib26}, Kundu, Panolan, Saurabh, Xue, and Zehavi~\cite{KPSXZ26} developed a framework of reverse reductions from subexponential \sat{} to subexponential parameterized algorithms, and posed in Section~13:
-\begin{quote}
-\emph{For \oct{}, \ioct{}, and \eb{}, which of these problems admit a $2^{o(k)}|I|^{O(1)}$-time algorithm?}
-\end{quote}
-We resolve \oct{} and \eb{} affirmatively.
+Following recent results on fixed-width CNF counting~\cite{OpenAI26,Anthropic26,CSLib26}, Kundu et al.~\cite[Section~13, Question~1]{KPSXZ26} ask which of \oct{}, \ioct{}, and \eb{} admit time $2^{o(k)}|I|^{O(1)}$ under their Quantitative $d$-SAT Assumption. We give unconditional bounds for the first and third problems.
 
 \subsection{Main Results}
 
@@ -104,7 +111,7 @@ Neither monotonicity nor computability of $f$ is required, and no counting oracl
 Assume Theorem~\ref{thm:cut-cover}. Given a graph $G$, an OCT $W$ of size $m=k+1$, and an integer $1\le b\le m$, one can deterministically construct at most $2^{O(b\log(2m/b))}$ instances of \sat{}, each on $O(m^2/b)$ variables and of length $\poly(|I|)$, such that $G$ has an OCT of size $\le k$ iff at least one formula is satisfiable (and any satisfying assignment recovers a solution). The non-SAT work is at most $2^{O(\log^2(m+2)+b\log(2m/b))}|I|^{O(1)}$ bit operations.
 \end{proposition}
 
-\begin{table}[t]
+\begin{table}[htb]
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3.2pt}
@@ -124,29 +131,31 @@ Cond.\ (Thm.~\ref{thm:main}) & $O(N\log\log N/\sqrt{\log N})$ & $O(k\log\log k/(
 
 \subsection{Overview of the Reduction}
 
-Naive combinations fail: encoding an $O(k^3)$-vertex kernel into $2^{o(N)}$ \sat{} gives only $2^{o(k^3)}$, while guessing the retained coloring of an OCT $W$ of size $m=k+1$ costs $3^m$. Figure~\ref{fig:pipeline} summarizes how we compress candidate deletions from $O(m^3)$ down to $O(m^2/b)$ without enumerating colorings of $W$.
+The deterministic kernel of Koana and Kumabe~\cite[Theorem~1.1]{KK26} has $O(k^{12})$ vertices and edges. In a compression step we already have a transversal $W$ of size $m=k+1$, so their cut-covering theorem gives a torso on $O(m^3)$ vertices. A SAT exponent sublinear in $m^3$ need not be sublinear in $k$. Figure~\ref{fig:pipeline} shows how to restrict each SAT query to $O(m^2/b)$ candidate vertices without enumerating all $3^m$ assignments on $W$.
 
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-    node distance=5mm and 5.5mm,
-    box/.style={draw=black!75, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4.5pt, fill=blue!3},
-    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+    node distance=6mm and 7mm,
+    box/.style={draw=blue!38!black, rounded corners=2pt, align=center,
+        text width=42mm, minimum height=14mm, font=\footnotesize,
+        inner sep=4pt, fill=blue!3},
+    arr/.style={-{Stealth[length=2mm]}, thick, draw=blue!38!black}
 ]
-\node[box] (n1) {OCT $W$ ($|W|=m$)\\deletable-port net $\mathcal{N}$};
-\node[box, right=of n1] (n2) {Cut-covering torso\\$\mathcal{T}$ on $O(m^3)$ verts};
-\node[box, right=of n2] (n3) {Path matrices\\$T_{\mathrm{fwd}}(1),\,T_{\mathrm{rev}}(z)$};
-\node[box, below=of n3] (n4) {$\cO_0$-regular elimination\\catalogue $\cF_b$ ($\le d_b$ sets)};
-\node[box, left=of n4] (n5) {Frequency cover\\regions $J$ ($|J|=O(m^2/b)$)};
-\node[box, left=of n5] (n6) {Original-graph \sat{}\\$O(m^2/b)$ vars, $T=W\cup J$};
+\node[box] (n1) {\textbf{Port network}\\$|W|=m=k+1$};
+\node[box, right=of n1] (n2) {\textbf{Cut-covering torso}\\$O(m^3)$ vertices};
+\node[box, right=of n2] (n3) {\textbf{Path matrices}\\$T_{\mathrm{fwd}}(1),\,T_{\mathrm{rev}}(z)$};
+\node[box, below=of n3] (n4) {\textbf{Column selection}\\$|\cF_j|\le d_j$ for $j\le b$};
+\node[box, left=of n4] (n5) {\textbf{Frequency cover}\\$2^{O(b\log(2m/b))}$ regions};
+\node[box, left=of n5] (n6) {\textbf{3-SAT on the input graph}\\$O(m^2/b)$ variables};
 
-\draw[arr] (n1) -- node[above, font=\scriptsize]{\S\ref{sec:network}} (n2);
-\draw[arr] (n2) -- node[above, font=\scriptsize]{\S\ref{sec:algebra}} (n3);
-\draw[arr] (n3) -- node[right, font=\scriptsize]{all $Y\subseteq X$} (n4);
-\draw[arr] (n4) -- node[above, font=\scriptsize]{\S\ref{sec:cover-sat}} (n5);
-\draw[arr] (n5) -- node[above, font=\scriptsize]{$2^{O(b\log(2m/b))}$} (n6);
+\draw[arr] (n1) -- (n2);
+\draw[arr] (n2) -- (n3);
+\draw[arr] (n3) -- (n4);
+\draw[arr] (n4) -- (n5);
+\draw[arr] (n5) -- (n6);
 \end{tikzpicture}
-\caption{Pipeline of one compression step (Proposition~\ref{prop:compression}). The crucial invariant is that $\cF_b$ preserves \emph{all} $b$-subsets of the \emph{same} canonical minimum separator $X$ simultaneously.}
+\caption{One compression step (Proposition~\ref{prop:compression}). Each list $\cF_j$ contains all $j$-subsets of the same canonical minimum separator $X$. Some region contains all of $X$.}
 \label{fig:pipeline}
 \end{figure}
 
@@ -166,7 +175,7 @@ For $u\in\Q(z)$, let $\nu(u)\in\Z\cup\{+\infty\}$ be its vanishing order at $z=0
 \paragraph{External component interfaces.}
 Sections~\ref{sec:network}--\ref{sec:uniformity} use the following two interfaces, both discharged in Section~\ref{sec:uniformity} and Appendix~\ref{app:cut-cover}.
 
-\begin{theorem}[Deterministic Cubic Cut Covering {\cite[Theorem~1.2]{KK26}}; proved in Appendix~\ref{app:cut-cover}]
+\begin{theorem}[Explicit variant of {\cite[Theorem~1.2]{KK26}}]
 \label{thm:cut-cover}
 There is a deterministic polynomial-time algorithm that, given a loopless directed graph $\vec{G}=(V,A)$ and disjoint terminal sets $S,T\subseteq V$, outputs $Z\subseteq V$ with $S\cup T\subseteq Z$ and $|Z|\le 3(|S|+|T|)^3$ such that $Z$ contains a minimum $A'$--$B'$ cut (allowing terminal deletions) for every $A'\subseteq S$ and $B'\subseteq T$.
 \end{theorem}
@@ -320,7 +329,9 @@ Correctness and size follow by induction from Lemma~\ref{lem:selection} (at most
 \section{Frequency Covering and Small \sat{} Reduction}
 \label{sec:cover-sat}
 
-\begin{theorem}[Frequency Covering; cf.\ {\cite[Lemma~3.1]{KKN26}}]
+For a related covering argument on downward-closed families, see Koana, Kumabe, and Nederlof~\cite[Lemma~3.1]{KKN26}.
+
+\begin{theorem}[Frequency covering]
 \label{thm:covering}
 Let $1\le b\le m$ and $B=\lceil 100m^2/b^2\rceil$. From $\cF_0,\dots,\cF_b$ of Theorem~\ref{thm:catalogue}, let $\mathcal{R}$ consist of $\bigcup_{j=0}^{b-1}\cF_j$ together with, for every subset $J$ of a member of $\cF=\cF_b$, the region
 \[
@@ -348,7 +359,7 @@ An alternative peeling algorithm avoids enumerating $2^b$ subsets per member by 
 For each region $J\in\mathcal{R}$, work on the \emph{original} prefix graph $G$ and restrict deletions to $T=W\cup J$ ($|T|\le 102m^2/b$). Construct a 3-CNF formula $F_J$:
 \begin{enumerate}[leftmargin=1.5em,nosep]
     \item \emph{States and internal edges.} Give each $u\in T$ three indicators $(d_u,r_u,b_u)$ (deleted, red, blue) enforcing exactly one true (one $3$-clause, three $2$-clauses), and forbid equal retained colors on every edge $uw\in E(G[T])$ (two $2$-clauses).
-    \item \emph{Bipartite exterior $G-T$.} Since $W\subseteq T$, $G-T$ is bipartite with base coloring $h$. For each connected component $C$ of $G-T$ and every pair of incident edges $uv,wz$ with $u,w\in T$ and $v,z\in C$ (including $u=w$), enforce that retained $u,w$ satisfy $c(u)\oplus c(w)=h(v)\oplus h(z)$ via $2$-clauses. (When $u=w$ and $h(v)\neq h(z)$, this forces $d_u=1$.) Deduplicating by $(u,w)\in T^2$ yields $O(|T|^2)$ clauses and \emph{zero} variables for $G-T$.
+    \item \emph{Bipartite exterior $G-T$.} For each component of $G-T$ with base coloring $h$, compare every pair of incident edges $uv,wz$ with $u,w\in T$, including $u=w$. If both $u,w$ survive, require $c(u)\oplus c(w)=h(v)\oplus h(z)$. Forbid each violating pair of retained colors by a two-literal clause. Deduplicate identical clauses only. Different edge pairs can impose opposite parities on the same $u,w$, forcing at least one deletion. For $u=w$ an odd parity forces deletion of $u$. There are at most four forbidden color pairs per ordered vertex pair, so the encoding uses $O(|T|^2)$ clauses and no variables for $G-T$.
     \item \emph{Cardinality bound $\sum_{u\in T}d_u\le k$.} Encode with a linear-size width-$3$ adder tree (or carry-save column counter, $20|T|$ auxiliary variables) and comparator, using $O(|T|)$ variables and clauses.
 \end{enumerate}
 
@@ -369,7 +380,7 @@ For increasing fuel $t=1,2,\dots$ and each $i=0,\dots,\lfloor\log_2 m\rfloor$ in
 \end{enumerate}
 
 \begin{proof}[Proof of Theorem~\ref{thm:main} (Vertex OCT)]
-Inconclusive trials never halt, guaranteeing soundness and completeness. When $q_i\le t$, every table, degree, bit length, and query length is bounded by a fixed polynomial in $|I|+t$, so each trial takes $\poly(|I|+t)$ steps. Fix any $0\le i\le \lfloor\log_2 m\rfloor$ and set $T_i=\max(1,q_i,\mathrm{SATcap}(N_i))$, where $\mathrm{SATcap}(N_i)=\poly(|I|,N_i)2^{f(N_i)}$ bounds $\mathcal{A}_{\mathrm{SAT}}$ on $N_i$-variable queries. Trial $(T_i,i)$ must terminate; before it, at most $T_i(\lfloor\log_2 m\rfloor+1)$ trials run, so total time is bounded by $(|I|+2)^{d_0}2^{A_0\mathrm{ov}(m,b_i)+B_0 f(Cm2^i)}$ simultaneously for every $i$, where $\mathrm{ov}(m,b)=\log^2(m+2)+b\log(2m/b)$. Minimizing over $i$ defines $g_0(k)$:
+After an inconclusive trial the search continues. Only a completed decision can halt the search. When $q_i\le t$, every table, degree, bit length, and query length is bounded by a fixed polynomial in $|I|+t$, so each trial takes $\poly(|I|+t)$ steps. Fix any $0\le i\le \lfloor\log_2 m\rfloor$ and set $T_i=\max(1,q_i,\mathrm{SATcap}(N_i))$, where $\mathrm{SATcap}(N_i)=\poly(|I|,N_i)2^{f(N_i)}$ bounds $\mathcal{A}_{\mathrm{SAT}}$ on $N_i$-variable queries. Trial $(T_i,i)$ returns a decision if reached. Before it, at most $T_i(\lfloor\log_2 m\rfloor+1)$ trials run, so total time is bounded by $(|I|+2)^{d_0}2^{A_0\mathrm{ov}(m,b_i)+B_0 f(Cm2^i)}$ simultaneously for every $i$, where $\mathrm{ov}(m,b)=\log^2(m+2)+b\log(2m/b)$. Minimizing over $i$ defines $g_0(k)$:
 \begin{itemize}[leftmargin=1.5em,nosep]
     \item If $f(N)=o(N)$, fixing any $i_0\ge 0$ yields $\limsup_{k\to\infty} g_0(k)/k \le O((i_0+1)/2^{i_0}) + 0$; letting $i_0\to\infty$ gives $g_0(k)=o(k)$.
     \item If $f(N)=O(N(\log\log N)^2/\sqrt{\log N})$, taking $2^i=\Theta((\log m)^{1/4}/\sqrt{\log\log m})$ balances both terms at $O(m(\log\log m)^{3/2}/(\log m)^{1/4})$.
@@ -393,25 +404,27 @@ Both Theorems~\ref{thm:unconditional} and~\ref{thm:main} are formalized in Lean~
     \item \emph{Unconditional theorems} (\texttt{OCT/Unconditional.lean}):\\ \texttt{OCT.vertex\_subexponential} and \texttt{OCT.edge\_subexponential} prove Theorem~\ref{thm:unconditional} with \emph{zero algorithmic hypotheses}.
     \item \emph{Conditional transfer theorems} (\texttt{OCT/Result.lean}):\\ \texttt{OCT.Tape.vertex\_time} and \texttt{OCT.Tape.edge\_time} prove Theorem~\ref{thm:main}, including the sharper single-$\log\log k$ bound.
     \item Running time counts exact transitions until first halt (\texttt{Clock.First}) of a finite deterministic multitape Turing machine (\texttt{OracleMachine.Program}); the halting bit is the decision, and the emitted tape decodes to a certified solution verified against mathlib's \texttt{SimpleGraph.induce}, \texttt{deleteEdges}, and \texttt{IsBipartite}.
-    \item \texttt{OCT.lean} verifies at compile time that all exported theorems use only Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}s or custom axioms. Standalone \texttt{leanchecker} replay passes on the five exported declarations:\\
-    {\small\texttt{OCT.vertex\_subexponential}, \texttt{OCT.edge\_subexponential}, \texttt{OCT.Tape.input\_injective},\\ \texttt{OCT.Tape.ValidOutput.positive}, and \texttt{OCT.Tape.EdgeValidOutput.positive}.}
+    \item For the declarations listed in \texttt{OCT.lean}, the build checks that the only transitive axioms are \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}. Lean's own kernel accepted a standalone replay of the two unconditional theorems, input injectivity and both positive-certificate decoding lemmas, including their dependencies.
     \item Lean modules use finite-field walk-count hashing for isolation (\texttt{OCT/Isolation.lean}), Bird's determinant for bordered-minor column selection (\texttt{OCT/TapeSelection.lean}), a carry-save counter (\texttt{OCT/Counter.lean}, $23$ variables per vertex of $T$), and capped preflight guards (\texttt{OCT/TapeGuard.lean}).
 \end{itemize}
 
-\paragraph{Open problem: \ioct{}.}
-The third problem of~\cite[Section~13]{KPSXZ26}---\ioct{}, requiring the deleted vertices to form an independent set---remains open. While the \sat{} encoding in Section~\ref{sec:cover-sat} readily accommodates independence inside $T=W\cup J$ via clauses $(\neg d_u\lor\neg d_v)$, two structural barriers arise: (1) even with $(K,c)$ fixed on $W$, the bipartite compatibility relation on $(f=0,X,f=1)$ is isomorphic to $C_6$, whose list-homomorphism problem is NP-complete; and (2) an optimal independent separator in $H$ need not be a minimum $P$--$Q$ cut (nor the closest one). Deciding whether \emph{independent $(s,t)$-separator in a bipartite graph}, parameterized by cut size $k$, admits a $2^{o(k)}n^{O(1)}$-time algorithm from $2^{o(N)}$ \sat{} is a clean intermediate milestone.
+\paragraph{Independent odd cycle transversal.}
+The existence of a $2^{o(k)}n^{O(1)}$ deterministic algorithm for \ioct{} remains open. A separate \href{https://github.com/SiliconRaven/odd-cycle-transversal/blob/ioct-v1/IOCT.md}{research note} proves equivalence to the same time bound for independent vertex cuts between two pinned terminals of a bipartite graph. With a computable convergence threshold for the sublinear exponent, either algorithm would imply fixed-parameter tractability of Clique.
+
+\paragraph{AI assistance.}
+I selected the problem and directed the research. OpenAI Codex and other AI tools helped develop the arguments, write the Lean proofs and prepare this manuscript. Codex ran the build and kernel replay. I have not independently checked every step of the mathematical argument.
 
 \begin{thebibliography}{11}
+\raggedright
 
 \bibitem{Anthropic26}
 Anthropic (Claude).
 \newblock A $2^{o(n)}$ time algorithm for 3-SAT.
-\newblock Preprint, Hexagon Math 2610.00577v1, October 2026.
+\newblock Preprint, \href{https://hexagonmath.org/pdf/2610.00577}{Hexagon Math 2610.00577v1}, October 2026.
 
 \bibitem{CSLib26}
 CSLib Frontier.
-\newblock Formalized fixed-width native model counting (\texttt{CountingNativeModelCount.lean}), commit \texttt{225558fa}.
-\newblock \url{https://github.com/cslib-community/cslib-frontier}.
+\newblock \href{https://github.com/cslib-community/cslib-frontier/blob/225558fa01522cc77217ded9ca1f576067756409/CslibFrontier/Computability/Complexity/FineGrained/CountingNativeModelCount.lean}{Formalized fixed-width native model counting}, commit \texttt{225558fa}.
 
 \bibitem{FGT16}
 Stephen Fenner, Rohit Gurjar, and Thomas Thierauf.
@@ -456,9 +469,8 @@ Madhumita Kundu, Fahad Panolan, Saket Saurabh, Jie Xue, and Meirav Zehavi.
 
 \bibitem{OpenAI26}
 OpenAI.
-\newblock The Exponential Time Hypothesis is false.
+\newblock \href{https://github.com/openai/math/tree/main/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026}{The Exponential Time Hypothesis is false}.
 \newblock Preprint, October 2026.
-\newblock \url{https://github.com/openai/math/tree/main/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026}.
 
 \bibitem{RSV04}
 Bruce Reed, Kaleigh Smith, and Adrian Vetta.
@@ -489,7 +501,7 @@ Put $a_j(e)=2^{w_j(e)}$ at allowed positions $e$ for $j\in\{0,\dots,K-1\}$. A un
 \section{Deterministic Cubic Cut Covering (Proof of Theorem~\ref{thm:cut-cover})}
 \label{app:cut-cover}
 
-We adapt~\cite[Sections~3--5]{KK26} using geometric evaluation over $\Q$. Let $\vec{G}$ have $n$ vertices, disjoint terminal sets $S,T$, and $p=|S|+|T|$. Call a nonterminal $v\notin S\cup T$ \emph{essential} if some $A\subseteq S, B\subseteq T$ force $v$ into every minimum $A$--$B$ cut (allowing terminal deletions).
+Koana and Kumabe~\cite[Sections~3--6]{KK26} give an $O(p^3)$ bound. Our variant uses geometric evaluation over $\Q$ and gives the explicit bound $3p^3$. Let $\vec{G}$ have $n$ vertices, disjoint terminal sets $S,T$, and $p=|S|+|T|$. Call a nonterminal $v\notin S\cup T$ \emph{essential} if some $A\subseteq S, B\subseteq T$ force $v$ into every minimum $A$--$B$ cut (allowing terminal deletions).
 
 \paragraph{Iterative bypassing.}
 It suffices to compute in deterministic polynomial time a shortlist of at most $2p^3$ vertices containing every essential nonterminal. While any live nonterminal $v$ is absent from the shortlist, \emph{bypass} $v$ (add $u\to w$ for all distinct $u\in N^-(v), w\in N^+(v)$, and isolate $v$). Since every active pair $(A,B)$ has a minimum cut avoiding $v$, bypassing preserves all minimum cut values. Recomputing the shortlist after each bypass terminates within $n$ rounds with at most $2p^3$ live nonterminals; adding $S\cup T$ yields $Z$ with $|Z|\le 3p^3$ (including $p=0$).
@@ -503,7 +515,7 @@ In the folded matrix: (a)~any matchable family of columns has $\Q$-linearly inde
 \end{lemma}
 
 \begin{proof}
-Part~(b) follows from a K\"onig vertex cover of size $\le h-1$ (each covered original row or column contributes $\le\ell$ to the rank). For~(a), suppose $s\ge 1$ matchable original columns have a nontrivial dependence. Each active column $v$ yields a nonzero polynomial $g_v(X)=\bigl(\prod_{i\in I_v}(X-2^i)\bigr)q_v(X)$ with $\deg q_v<t$ and $\deg g_v\le D$. Let $h_1,\dots,h_r$ ($r\le s\le N$) span $\{g_v\}$ and set $W(X)=\det[h_i(2^a X)]_{0\le a<r,\,1\le i\le r}$ ($\deg W\le rD$). By induction on $r$, $W\not\equiv 0$: for large $m$, the $(r-1)\times(r-1)$ leading minor at $2^m$ is nonzero, so $W\equiv 0$ would force a nontrivial combination of $h_1,\dots,h_r$ vanishing on $\{2^m,\dots,2^{m+r-1}\}$ to vanish on all subsequent powers of $2$, contradicting independence.
+Part~(b) follows from a K\"onig vertex cover of size $\le h-1$ (each covered original row or column contributes $\le\ell$ to the rank). For~(a), suppose $s\ge 1$ matchable original columns have a nontrivial dependence. Each active column $v$ yields a nonzero polynomial $g_v(X)=\bigl(\prod_{i\in I_v}(X-2^i)\bigr)q_v(X)$ with $\deg q_v<t$ and $\deg g_v\le D$. Let $h_1,\dots,h_r$ ($r\le s\le N$) be a basis of the span of $\{g_v\}$ and set $W(X)=\det[h_i(2^a X)]_{0\le a<r,\,1\le i\le r}$ ($\deg W\le rD$). By induction on $r$, $W\not\equiv 0$: for large $m$, the $(r-1)\times(r-1)$ leading minor at $2^m$ is nonzero, so $W\equiv 0$ would force a nontrivial combination of $h_1,\dots,h_r$ vanishing on $\{2^m,\dots,2^{m+r-1}\}$ to vanish on all subsequent powers of $2$, contradicting independence.
 
 Whenever a nonzero member of $\mathrm{span}\{g_v\}$ vanishes on $h_0\ge N$ consecutive powers $2^j$, each $r$-window inside gives a root of $W$ ($\ge h_0-N$ distinct roots). The $s$ column intervals $I_v$ give $s(K-N)\le rD$, forcing $r=s$ since $D>s(t+N-1)$. On each of $s$ matched row intervals (length $\ell$), the dependence makes a nonempty combination of the independent $g_v$ vanish across $\ell$ points, adding $\ell-N$ more roots. Thus $s(K+\ell-2N)\le sD$, contradicting $K+\ell-2N=D+1$.
 \end{proof}

@@ -4,7 +4,7 @@
 
 ## 主定理的量词
 
-存在一个固定有限程序 $M$、固定多项式次数 $d$ 和非负函数 $g$，对所有顶点数 $n$、无向简单图和二进制预算 $k$，$M$ 首次停机时输出正确的判定位。图用对称、无自环的邻接表表示。`GraphInput.ofGraph_eq` 证明任何有限编号简单图都能原样表示。删点目标使用 mathlib 的 `SimpleGraph.induce` 和 `IsBipartite`。
+存在一个固定有限程序 $M$、固定多项式次数 $d$ 和非负函数 $g$，对所有顶点数 $n$、无向简单图和二进制预算 $k$，$M$ 首次停机时输出正确的判定位。图的输入是按行排列的邻接矩阵，对称且对角线全为零。`GraphInput.ofGraph_eq` 证明任何有限编号简单图都能原样表示。删点目标使用 mathlib 的 `SimpleGraph.induce` 和 `IsBipartite`。
 
 $$t\le(n+2)^d 2^{g(k)},\qquad g(k)/k\to 0,\qquad
 g(k)=O\left(\frac{k(\log\log k)^{3/2}}{(\log k)^{1/4}}\right).$$
