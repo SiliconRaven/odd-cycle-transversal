@@ -46,22 +46,63 @@ def rename (f : α → β) (F : CNF α) : CNF β :=
 
 private abbrev Wire (α : Type u) (n : Nat) := α ⊕ Fin n
 
-private structure Encoding (P : (α → Bool) → Prop) (n : Nat) where
+private def count (xs : List α) (a : α → Bool) := (xs.filter a).length
+
+@[simp] private theorem count_cons (x : α) (xs : List α) (a : α → Bool) :
+    count (x :: xs) a = (a x).toNat + count xs a := by
+  cases h : a x <;> simp [count, h, Nat.add_comm]
+
+@[simp] private theorem count_lift (xs : List α) (a : α → Bool) (b : β → Bool) :
+    count (xs.map Sum.inl) (Sum.elim a b) = count xs a := by
+  simp only [count, List.filter_map, List.length_map]
+  rfl
+
+private inductive Task (α : Type u) where
+  | start (xs : List α) (k : Nat)
+  | column (xs ys : List α) (r : α) (k : Nat)
+
+private def Task.holds (t : Task α) (a : α → Bool) : Prop :=
+  match t with
+  | .start xs k => count xs a ≤ k
+  | .column xs ys r k => count xs a + (a r).toNat + 2 * count ys a ≤ 2 * k + 1
+
+/-- Each pair releases 28 slots, of which 20 cover the carry and five
+cover its gates. The column overhead handles an unmatched last input. -/
+private def Task.reserve : Task α → Nat
+  | .start xs _ => 20 * xs.length
+  | .column xs ys _ _ => 14 * xs.length + 20 * ys.length + 8
+
+/-- Unit-cost charges. Twenty operations per task cover dispatch and
+arithmetic. Each lifted wire takes five, each copied clause twenty (up
+to three literals with disjoint-interval index arithmetic). The initial
+length scan is included in the public count. -/
+private structure Encoding (t : Task α) (n : Nat) where
   clauses : CNF (Wire α n)
   width : Width3 clauses
   size : clauses.length ≤ 5 * n
-  spec : ∀ a, (∃ b, Sat clauses (Sum.elim a b)) ↔ P a
+  spec : ∀ a, (∃ b, Sat clauses (Sum.elim a b)) ↔ t.holds a
+  cost : Nat
+  bound : cost ≤ (t.reserve + 1) * (200 * (n + 1))
+
+private theorem cost_step {n m r s w c : Nat} (hm : m ≤ n) (hr : s < r)
+    (hw : w ≤ (s + 1) * (200 * (m + 1))) (hc : c ≤ 200 * (n + 1)) :
+    w + c ≤ (r + 1) * (200 * (n + 1)) := by
+  have h : w ≤ r * (200 * (n + 1)) :=
+    Nat.le_trans hw (Nat.mul_le_mul hr (by omega))
+  rw [Nat.add_mul, Nat.one_mul]
+  omega
 
 /-- Splice a local gadget in front of a counter. Its outputs and the
 counter's fresh variables occupy disjoint intervals. -/
-private def splice {d n : Nat} {P : (α → Bool) → Prop} {Q : (Wire α d → Bool) → Prop}
+private def splice {d n : Nat} {t : Task α} {q : Task (Wire α d)}
     (F : CNF (Wire α d)) (hw : Width3 F) (hs : F.length ≤ 5 * d)
-    (tail : Encoding Q n)
-    (hq : ∀ a, (∃ b, Sat F (Sum.elim a b) ∧ Q (Sum.elim a b)) ↔ P a) :
-    Encoding P (d + n) := by
+    (tail : Encoding q n) (visits : Nat) (hv : visits ≤ d + n) (hr : q.reserve < t.reserve)
+    (hq : ∀ a, (∃ b, Sat F (Sum.elim a b) ∧ q.holds (Sum.elim a b)) ↔ t.holds a) :
+    Encoding t (d + n) := by
   let f : Wire α d → Wire α (d + n) := Sum.elim Sum.inl (Sum.inr ∘ Fin.castAdd n)
   let g : Wire (Wire α d) n → Wire α (d + n) := Sum.elim f (Sum.inr ∘ Fin.natAdd d)
-  refine ⟨rename f F ++ rename g tail.clauses, ?_, ?_, ?_⟩
+  refine ⟨rename f F ++ rename g tail.clauses, ?_, ?_, ?_,
+    tail.cost + (20 + 5 * visits + 20 * (F.length + tail.clauses.length)), ?_⟩
   · simp [hw, tail.width]
   · simp only [List.length_append, length_rename]
     have := tail.size
@@ -88,6 +129,7 @@ private def splice {d n : Nat} {P : (α → Bool) → Prop} {Q : (Wire α d → 
       have hb : t ∘ Fin.castAdd n = b := by funext i; simp [t]
       have ht : t ∘ Fin.natAdd d = c := by funext i; simp [t]
       exact ⟨t, by rw [hb, ht]; exact ⟨h₁, hc⟩⟩
+  · exact cost_step (by omega) hr tail.bound (by have := tail.size; omega)
 
 @[simp] theorem sat_unit (x : α) (b : Bool) (a : α → Bool) :
     Sat [[(x, b)]] a ↔ a x = b := by
@@ -140,45 +182,21 @@ private theorem fullAdder_spec (x y r : α) (a : α → Bool) (p : Nat → Prop)
       | _ => c
     exact ⟨b, ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, hp⟩
 
-private def count (xs : List α) (a : α → Bool) := (xs.filter a).length
-
-@[simp] private theorem count_cons (x : α) (xs : List α) (a : α → Bool) :
-    count (x :: xs) a = (a x).toNat + count xs a := by
-  cases h : a x <;> simp [count, h, Nat.add_comm]
-
-@[simp] private theorem count_lift (xs : List α) (a : α → Bool) (b : β → Bool) :
-    count (xs.map Sum.inl) (Sum.elim a b) = count xs a := by
-  simp only [count, List.filter_map, List.length_map]
-  rfl
-
-private inductive Task (α : Type u) where
-  | start (xs : List α) (k : Nat)
-  | column (xs ys : List α) (r : α) (k : Nat)
-
-private def Task.holds (t : Task α) (a : α → Bool) : Prop :=
-  match t with
-  | .start xs k => count xs a ≤ k
-  | .column xs ys r k => count xs a + (a r).toNat + 2 * count ys a ≤ 2 * k + 1
-
-/-- Each pair releases 28 slots, of which 20 cover the carry and five
-cover its gates. The column overhead handles an unmatched last input. -/
-private def Task.reserve : Task α → Nat
-  | .start xs _ => 20 * xs.length
-  | .column xs ys _ _ => 14 * xs.length + 20 * ys.length + 8
-
 private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
-    Encoding t.holds n :=
+    Encoding t n :=
   match t with
-  | .start [] k => ⟨[], by simp [Width3], by simp, by simp [Sat, Task.holds, count]⟩
+  | .start [] k => ⟨[], by simp [Width3], by simp, by simp [Sat, Task.holds, count],
+      20, by simp [Task.reserve]; omega⟩
   | .start [x] 0 => by
-    refine ⟨[[(.inl x, false)]], by simp [Width3], ?_, ?_⟩
+    refine ⟨[[(.inl x, false)]], by simp [Width3], ?_, ?_,
+      20, by simp [Task.reserve]; omega⟩
     · simp [Task.reserve] at hn
       simp
       omega
     · intro a
       cases h : a x <;> simp [Task.holds, count, h]
   | .start [x] (_ + 1) => by
-    refine ⟨[], by simp [Width3], by simp, ?_⟩
+    refine ⟨[], by simp [Width3], by simp, ?_, 20, by simp [Task.reserve]; omega⟩
     intro a
     cases h : a x <;> simp [Sat, Task.holds, count, h]
   | .start (x :: y :: xs) k => by
@@ -190,7 +208,8 @@ private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
     let tail := compile next (n - 1) (by omega)
     let v := decide (k % 2 = 0)
     rw [show n = 1 + (n - 1) by omega]
-    refine splice [[(.inr 0, v)]] (by simp [Width3]) (by simp) tail ?_
+    refine splice [[(.inr 0, v)]] (by simp [Width3]) (by simp) tail inputs.length
+      (by simp [inputs, Task.reserve] at hn ⊢; omega) (by simp [next, inputs, Task.reserve]; omega) ?_
     intro a
     simp only [next, Task.holds, count_lift, Sum.elim_inr]
     have hv : count inputs a + v.toNat ≤ 2 * (k / 2) + 1 ↔ count inputs a ≤ k := by
@@ -203,7 +222,8 @@ private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
     · exact fun h => ⟨fun _ => v, rfl, h⟩
   | .column [] ys r k => by
     let tail := compile (.start ys k) n (by simp [Task.reserve] at hn ⊢; omega)
-    refine ⟨tail.clauses, tail.width, tail.size, ?_⟩
+    refine ⟨tail.clauses, tail.width, tail.size, ?_, tail.cost + 20,
+      cost_step (Nat.le_refl _) (by simp [Task.reserve]) tail.bound (by omega)⟩
     intro a
     rw [tail.spec]
     simp [Task.holds, count]
@@ -215,7 +235,8 @@ private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
       omega
     let tail := compile next (n - 1) (by omega)
     rw [show n = 1 + (n - 1) by omega]
-    refine splice (gate (.inl x) (.inl r) (.inr 0) Bool.and) (by simp) (by simp [gate]) tail ?_
+    refine splice (gate (.inl x) (.inl r) (.inr 0) Bool.and) (by simp) (by simp [gate]) tail ys.length
+      (by simp [Task.reserve] at hn; omega) (by simp [next, Task.reserve]; omega) ?_
     intro a
     simp only [next, Task.holds, sat_gate, count_cons, count_lift, Sum.elim_inl, Sum.elim_inr]
     have ha : (a x && a r).toNat + count ys a ≤ k ↔
@@ -233,7 +254,9 @@ private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
       omega
     let tail := compile next (n - 5) (by omega)
     rw [show n = 5 + (n - 5) by omega]
-    refine splice (fullAdder x y r) (by simp [fullAdder]) (by simp [fullAdder, gate]) tail ?_
+    refine splice (fullAdder x y r) (by simp [fullAdder]) (by simp [fullAdder, gate]) tail
+      (xs.length + ys.length) (by simp [Task.reserve] at hn; omega)
+      (by simp [next, Task.reserve]; omega) ?_
     intro a
     let p := fun z : Nat => count xs a + 2 * count ys a + z ≤ 2 * k + 1
     have hu (b : Fin 5 → Bool) : next.holds (Sum.elim a b) ↔
@@ -263,5 +286,25 @@ budget pointwise in the assignment of the original variables. -/
 theorem sat_formula (xs : List α) (k : Nat) (a : α → Bool) :
     (∃ b, Sat (formula xs k) (Sum.elim a b)) ↔ (xs.filter a).length ≤ k :=
   (compile (.start xs k) (20 * xs.length) (Nat.le_refl _)).spec a
+
+/-- Construction cost in the unit-cost model documented in Encoding. -/
+def work (xs : List α) (k : Nat) : Nat :=
+  (compile (.start xs k) (20 * xs.length) (Nat.le_refl _)).cost + xs.length
+
+theorem work_le (xs : List α) (k : Nat) : work xs k ≤ 100000 * (xs.length + 1)^2 := by
+  have h := (compile (.start xs k) (20 * xs.length) (Nat.le_refl _)).bound
+  change _ ≤ (20 * xs.length + 1) * (200 * (20 * xs.length + 1)) at h
+  have hh : 20 * xs.length + 1 ≤ 20 * (xs.length + 1) := by omega
+  have hb := Nat.le_trans h (Nat.mul_le_mul hh (Nat.mul_le_mul_left 200 hh))
+  have he : 20 * (xs.length + 1) * (200 * (20 * (xs.length + 1))) =
+      80000 * (xs.length + 1)^2 := by
+    rw [Nat.pow_two, show 80000 = 20 * 200 * 20 by decide]
+    ac_rfl
+  rw [he] at hb
+  have hx : xs.length ≤ (xs.length + 1)^2 := by
+    rw [Nat.pow_two]
+    exact Nat.le_trans (Nat.le_succ _) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  unfold work
+  omega
 
 end OCT.Counter
