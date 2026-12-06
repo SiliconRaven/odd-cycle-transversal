@@ -1,88 +1,88 @@
-# 独立奇环删除的双向等价与条件下界
+# Equivalence and a conditional lower bound for Independent Odd Cycle Transversal
 
-**无条件等价。** 一般图 IOCT 存在确定性 $2^{o(k)}n^{O(1)}$ 判定算法，当且仅当二分图上两个固定端点之间的独立点割也存在这样的算法。两边都以删除预算 $k$ 计时，端点不可删，无须假定收敛阈值可计算。
+**Unconditional equivalence.** Independent Odd Cycle Transversal (IOCT) on general graphs has a deterministic $2^{o(k)}n^{O(1)}$ decision algorithm if and only if the independent vertex cut problem between two fixed terminals on bipartite graphs has such an algorithm. Both time bounds are parameterized by the deletion budget $k$. The terminals cannot be deleted, and the equivalence holds without a computable convergence threshold.
 
-**条件下界。** 如果其中任一问题的次指数上界有可计算的收敛阈值，团问题就有固定参数算法。由团问题的标准完备性，这意味着 $\mathrm{FPT}=\mathrm W[1]$。因此在 $\mathrm{FPT}\ne\mathrm W[1]$ 假设下，不能把本仓库普通 OCT 的显式时间界推广到 IOCT。
+**Conditional lower bound.** If the subexponential bound for either problem has a computable convergence threshold, then Clique has a fixed-parameter algorithm. By the standard completeness of Clique, this implies $\mathrm{FPT}=\mathrm W[1]$. Thus, assuming $\mathrm{FPT}\ne\mathrm W[1]$, the explicit running-time bound for ordinary OCT in this repository cannot extend to IOCT.
 
-[Lean 主定理](IOCT/Result.lean)分别陈述这两项结论。**没有证明团问题不能固定参数求解，也没有证明团问题能固定参数求解就足以推出 IOCT 次指数时间。IOCT 次指数算法的无条件存在性仍未解决。**
+The Lean theorems leave the fixed-parameter tractability of Clique and the implication from Clique tractability to subexponential IOCT undecided. **Whether IOCT unconditionally admits a subexponential algorithm remains unresolved.** [Main Lean theorems](IOCT/Result.lean)
 
-[普通 OCT 与删边二分化的无条件定理](OCT/Unconditional.lean)不受影响。三个问题在 [*After ETH* 第 13 节](https://arxiv.org/html/2612.03668v1#S13)一同提出。下面的二叉树选择借鉴了该文[第 12.2 节](https://arxiv.org/html/2612.03668v1#S12.SS2)对最小权重 3-SAT 的下界。
+The unconditional results for ordinary OCT and edge bipartization still hold. All three problems were posed together in *After ETH*. The binary-tree selection construction below draws on the paper’s lower bound for minimum-weight 3-SAT. [Unconditional OCT and edge bipartization theorems](OCT/Unconditional.lean) · [*After ETH*, Section 13](https://arxiv.org/html/2612.03668v1#S13) · [Section 12.2](https://arxiv.org/html/2612.03668v1#S12.SS2)
 
-## 从团到独立删点
+## From Clique to independent vertex deletion
 
-从一个 $n\ge1$ 个点的图 $G$ 和团大小 $r\le n$ 出发。构造一张图，它能删至多
+Start with an $n$-vertex graph $G$, where $n\ge1$, and a target clique size $r\le n$. The construction yields a graph that can be made bipartite by deleting at most
 
 $$K=1+r(\lceil\log_2 n\rceil+2)$$
 
-个互不相邻的点变成二分图，当且仅当 $G$ 有 $r$ 个两两相邻的点。只要 $r>0$，构造图的普通 OCT 最优值恰好是 **2**。
+pairwise nonadjacent vertices if and only if $G$ contains $r$ pairwise adjacent vertices. For $r>0$, the constructed graph has ordinary OCT optimum exactly **2**.
 
-把删除视为第三种颜色 D。独立性恰好等于禁止 D 与 D 相邻。其余两色记为 0 和 1。给锚点 $z$ 挂上 $K+1$ 个三角形，它们只共用这个点。若不删 $z$，至少需要另删 $K+1$ 个点。因此 $z$ 必为 D，它的邻居都不能删。
+Treat deletion as a third color, D. Independence is equivalent to forbidding D at both ends of an edge. Call the two remaining colors 0 and 1. Attach $K+1$ triangles to an anchor vertex $z$ so that they share only $z$. Keeping $z$ would require deleting at least $K+1$ other vertices. Hence $z$ must have color D, and all its neighbors must be kept.
 
-建一对相邻的参考点 $t_0,t_1$，以及 $r$ 棵高度为 $h=\lceil\log_2 n\rceil$ 的满二叉树。每个树节点用一对相邻的信号点表示。参考点与所有信号点都连到 $z$。交换两色后可令参考点颜色依次为 0、1。信号对的颜色与参考对相反时称为活跃。把每棵树的根的第 0 个信号点连到 $t_0$，强制所有根活跃。
+Create two adjacent reference vertices $t_0,t_1$ and $r$ perfect binary trees of height $h=\lceil\log_2 n\rceil$. Represent each tree node by a pair of adjacent signal vertices. Join the reference vertices and all signal vertices to $z$. By swapping the two colors if needed, we may give the reference vertices colors 0 and 1, respectively. A signal pair is active when its colors are reversed relative to the reference pair. Join signal vertex 0 of each root to $t_0$ to force every root to be active.
 
-每个分叉用两个相邻的中间点传递信号。左中间点连父节点和左孩子的第 0 个信号点。右中间点连父节点和右孩子的第 1 个信号点。若孩子与父节点状态不同，连接它们的中间点必须取 D。两个中间点相邻，不能同时取 D。因此至少一个孩子继承父节点的状态，**每棵树必有活跃叶子**。
+Each branch uses two adjacent intermediate vertices to transmit the signal. The left intermediate vertex joins signal vertex 0 of the parent to signal vertex 0 of its left child. The right intermediate vertex joins signal vertex 1 of the parent to signal vertex 1 of its right child. If a child’s state differs from its parent’s, the intermediate vertex linking them must have color D. The two intermediate vertices are adjacent, so at most one can have color D. At least one child therefore inherits its parent’s state, and **every tree has an active leaf**.
 
-每个叶子有两个彼此不相邻的标记点。第 $b$ 个标记点与该叶子的第 $b$ 个信号点和 $t_b$ 相邻。活跃叶子的两个标记都必须取 D。叶子编号映到 $G$ 的顶点，超出 $n-1$ 的编号重复最后一个顶点。对不同树的两个叶子，若对应顶点不相邻，把前者的第 0 个标记与后者的第 1 个标记连起来。图没有自环，所以两棵树选择相同顶点也会触发这个冲突。
+Each leaf has two nonadjacent marker vertices. Its marker $b$ is adjacent to its signal vertex $b$ and to $t_b$. Both markers of an active leaf must have color D. Leaf indices map to vertices of $G$, with indices above $n-1$ mapped to the last vertex. For two leaves in different trees whose original vertices are nonadjacent, join marker 0 of the first leaf to marker 1 of the second. The graph has no loops, so choosing the same original vertex in two trees also creates a conflict.
 
-- **从可行删点集读出团。** 每棵树任选一个活跃叶子。它们的标记均为 D，故没有冲突边。对应的原图顶点恰好构成一个团。
-- **从团构造可行删点集。** 每棵树只令通往指定叶子的路径活跃。每层删去通往另一孩子的中间点，再删叶子上的两个标记。未删中间点和标记取与其信号点相反的颜色。未激活叶子之间的冲突边连接不同颜色。总成本恰是 $1+r(h+2)$。
+- **Recover a clique from a feasible deletion set.** Choose an active leaf from each tree. Their markers all have color D, so no conflict edge joins those markers. The corresponding original vertices form a clique of size $r$.
+- **Build a feasible deletion set from a clique.** In each tree, make only the path to the chosen leaf active. At each level, delete the intermediate vertex leading to the other child, then delete both markers of the chosen leaf. Give each surviving intermediate vertex and marker the color opposite to its signal vertices. Conflict edges between inactive leaves join vertices of different colors. The total cost is exactly $1+r(h+2)$.
 
-普通删点可直接删掉相邻的 $z,t_0$，IOCT 禁止这一步。构造图的顶点数加 2 至多为 $(n+2)^5$。Lean 同时证明转换整个输入串只需统一的多项式时间。
+Deleting the adjacent vertices $z,t_0$ gives an ordinary OCT. Their adjacency makes that set invalid for IOCT. The constructed graph’s vertex count plus 2 is at most $(n+2)^5$. Lean also proves a uniform polynomial-time bound for transforming the entire input string.
 
-## 时间界为什么构成障碍
+## Why the time bound matters
 
-假设 IOCT 机器的首次停机步数至多是 $(m+2)^d 2^{g(K)}$，其中 $m$ 是构造图的顶点数。对每个 $r$，取一个阈值 $D(r)$，使得所有 $K\ge D(r)$ 满足
+Suppose the IOCT machine first halts within $(m+2)^d 2^{g(K)}$ steps, where $m$ is the constructed graph’s vertex count. For each $r$, choose a threshold $D(r)$ such that every $K\ge D(r)$ satisfies
 
 $$g(K)\le K/(6(r+1)).$$
 
-在阈值以上，代入构造的 $K$，指数因子至多为 $n+2$。在阈值以下，用 $g(K)\le K+B$，其中 $B$ 是一个固定常数。这样即使包含多项式倍的机器模拟开销，仍得到一台适用于所有 $r,n$ 的团判定机，时间至多为 $F(r)(n+2)^a$。
+At or above the threshold, substituting the constructed value of $K$ bounds the exponential factor by $n+2$. Below the threshold, use $g(K)\le K+B$ for a fixed constant $B$. Even after accounting for polynomial simulation overhead, a single Clique decision machine handles all $r,n$ in time at most $F(r)(n+2)^a$.
 
-| IOCT 时间假设 | Lean 中的后果 |
+| IOCT time assumption | Consequence in Lean |
 |---|---|
-| 只有 $g(K)/K\to0$ | 固定的团判定机和固定次数 $a$。乘子 $F$ 未保证可计算。 |
-| 上述 $D$ 可计算 | 乘子 $F$ 可计算。团问题有通常意义下的固定参数算法。 |
-| $g$ 满足本仓库普通 OCT 的显式定量上界 | 已证明存在可计算的 $D$，所以得到上一行结论。 |
+| $g(K)/K\to0$ | A fixed Clique decision machine with a fixed polynomial degree $a$. The proof gives no computability guarantee for the multiplier $F$. |
+| The threshold $D$ above is computable | The multiplier $F$ is computable, giving a fixed-parameter algorithm for Clique in the usual sense. |
+| $g$ satisfies this repository’s explicit quantitative bound for ordinary OCT | A computable $D$ exists by the formal proof, giving the same fixed-parameter consequence. |
 
-团问题本身的完备性是通常的复杂性理论结果。Lean 的终点直接表述为一台团判定机及其首次停机时间，不需要定义或假设 $\mathrm W[1]$。
+The completeness of Clique is a standard result in complexity theory. The Lean conclusion gives a Clique decision machine and a bound on its first halting time directly, without defining or assuming anything about $\mathrm W[1]$.
 
-## 即使只有两个不可删的端点
+## The lower bound with just two fixed terminals
 
-[二分图固定端点版本](IOCT/PinnedBarrier.lean)有同样的团问题障碍。端点编号固定为 0 和 1，除此之外任何点均允许删除。把根部连接改为通往源点，把原参考点作为汇点。给信号对和参考点各造 $K+1$ 个同邻域副本，保证每组至少有一个存活。将普通颜色与所在二部的编号做异或，合法配色就变成了割两侧的标记。此时相邻的保留点必须同侧，相邻的点也不能同时删。其他选择约束和预算不变。构造图大小加 2 至多为 $(n+2)^{10}$。
+The same Clique barrier applies to the bipartite version with fixed terminals. The terminals have labels 0 and 1, and every other vertex may be deleted. Redirect the root connections to the source and use the first copy of the original reference vertex $t_0$ as the sink. Give each signal vertex and reference vertex $K+1$ copies with identical neighborhoods so at least one of each group survives. Taking the XOR of each ordinary color with its vertex’s bipartition label turns a valid coloring into labels for the two sides of the cut. Adjacent surviving vertices must then be on the same side, and adjacent vertices still cannot both be deleted. The other selection constraints and the budget carry over. The constructed graph’s size plus 2 is at most $(n+2)^{10}$. [Fixed-terminal lower bound](IOCT/PinnedBarrier.lean)
 
-这里预算不可省略。对二分图中互不相邻的两个固定端点，若不限制删点数，删掉源点的全部邻居就是独立割。若两端点相邻，保留它们就无法切断这条边。[单端点对引理与反例](IOCT/Gap.lean)说明了为什么从一般 $C_6$ 列表同态的困难性不能直接断言这个无预算问题也困难。
+The budget is essential. For two nonadjacent fixed terminals in a bipartite graph, deleting every neighbor of the source gives an independent cut when the number of deletions is unrestricted. If the terminals are adjacent, the edge between them survives. The one-pair lemma and counterexample show why hardness of general list homomorphism to $C_6$ alone cannot establish hardness for the unbudgeted problem. [One-pair lemma and counterexample](IOCT/Gap.lean)
 
-## 双向等价如何成立
+## The two reductions
 
-这里比较的是两种问题有没有统一的次指数判定算法。每个算法都必须用同一台固定的确定性多带图灵机处理所有输入，计时到首次停机。固定端点版本仅要求机器在二分图上正确，两个端点分别编号为 0 和 1。
+The equivalence concerns uniform subexponential decision algorithms. Each algorithm uses one fixed deterministic multitape Turing machine for all inputs and counts steps to the first halt. For the fixed-terminal problem, the machine only needs to be correct on bipartite inputs whose two terminals have labels 0 and 1.
 
-### 用 IOCT 算法求固定端点独立割
+### Using IOCT to find a fixed-terminal independent cut
 
-对二分图 $G$ 再造一份参考图，让参考图的点都不可删。原图的源点与参考图对应点之间连一条边。原图的汇点与其对应点之间连一条两边长的路径。因此源点在两份图上必须异色，汇点必须同色。
+Make a reference copy of the bipartite graph $G$ and prevent deletion of any vertex in the copy. Join the original source to its reference counterpart by an edge. Join the original sink to its counterpart by a path of length two. The source must then have opposite colors in the two copies, and the sink must have the same color in both.
 
-给新锚点挂 $n+2$ 个三角形，把它接到参考图的所有点、原图的两个端点以及新路径的中间点上。令预算为 $\min(k,n)+1$。锚点必删，独立性保证这些邻点全部保留。沿原图的任何存活边，两端点相对参考配色的翻转位必须相同。源点和汇点的翻转位不同，故它们已经分离。反之，给定独立割，把源点所在连通块的配色翻转就能满足要求。这个构造不需要预先求二分染色，输出 $4n+6$ 个点。[图论证明](IOCT/Forward.lean) · [机器时间证明](IOCT/ForwardTime.lean)
+Attach $n+2$ triangles to a new anchor and join it to every reference vertex, both original terminals, and the midpoint of the new path. Set the budget to $\min(k,n)+1$. The anchor must be deleted, and independence keeps every neighbor. Along any surviving original edge, the endpoints must agree on whether their colors are flipped relative to the reference coloring. The source and sink have different flip bits, so they are separated. Conversely, given an independent cut, flipping the colors in the source’s connected component satisfies the constraints. The construction outputs $4n+6$ vertices and does not require computing a bipartite coloring in advance. [Graph-theoretic proof](IOCT/Forward.lean) · [Machine-time proof](IOCT/ForwardTime.lean)
 
-### 用固定端点独立割算法求 IOCT
+### Using a fixed-terminal independent cut to solve IOCT
 
-先用普通 OCT 的无条件次指数算法找出删点集 $W$ 和余图的配色。若普通 OCT 无解，IOCT 必然无解。有解时，余图保留原来的二部划分。把 $W$ 中每个点换成一个小图，在左右两侧各放一个端口，确保原图任意一条边都可以接到相反的两侧。
+Use the unconditional subexponential algorithm for ordinary OCT to find a deletion set $W$ and a coloring of the remaining graph. An infeasible ordinary OCT instance is also infeasible for IOCT. Otherwise, keep the bipartition of the remaining graph. Replace each vertex of $W$ with a gadget with one port on each side so every original edge can connect opposite sides.
 
-小图用两组六环和同邻域副本，强制两个端口表达同一状态。表示两种保留色时，需要 5 个删除名额。表示删除时，需要 6 个。可通过和锚点相邻来禁用某种保留色，用多于预算的同邻域副本来禁用删除。于是新图只剩两个真正不可删的端点。新预算为 $\min(k,n)+5|W|\le6k$。端口状态的额外费用恰好计数原图删点。原图上相邻两点都删除，会使新图一条边两端都被删除，因此不合法。[六环构造](IOCT/ReverseGadget.lean) · [预算与可行性](IOCT/Reverse.lean) · [机器时间证明](IOCT/ReverseTime.lean)
+The gadget uses two groups of six-cycles and copies with identical neighborhoods to force the two ports to represent the same state. Either retained color costs 5 deletions. The deleted state costs 6. Adjacency to a terminal can forbid a retained color, and using more identical copies than the budget allows can forbid deletion. This leaves just two genuinely undeletable terminals in the new graph. The new budget is $\min(k,n)+5|W|\le6k$. The extra deletion for a port state counts exactly one deleted original vertex. Deleting two adjacent original vertices would delete both endpoints of an edge in the new graph, violating independence. [Six-cycle construction](IOCT/ReverseGadget.lean) · [Budget and feasibility](IOCT/Reverse.lean) · [Machine-time proof](IOCT/ReverseTime.lean)
 
-两次归约都不会把未知的速率函数或截止时间交给机器。运行上界允许取 $0\le j\le6k+1$ 上的最大指数，从而处理预算变化和非单调速率。如果原指数是 $o(j)$，这个最大值仍是 $o(k)$。模拟和重启只有固定次多项式开销。[时间界证明](IOCT/RestartBound.lean)
+Both reductions run without passing an unknown rate function or deadline to the machine. The running-time analysis takes the maximum exponent over $0\le j\le6k+1$ to account for budget changes and nonmonotone rates. If the original exponent is $o(j)$, this maximum is still $o(k)$. Simulation and restarting incur only fixed-degree polynomial overhead. [Running-time proof](IOCT/RestartBound.lean)
 
-## 同时覆盖所有最优解为什么行不通
+## Why covering every optimum is too expensive
 
-去掉叶子之间的冲突边，令 $r=h$。每棵树有 $2^h$ 种选择，每种选择都达到最小独立删除预算。一个大小为 $s$ 的候选区域最多包含 $s^r$ 组指定标记。即使只需覆盖各最优解在指定普通 OCT 之外的部分，区域总数仍至少为 $2^{hr}/s^r$。取 $s$ 为预算的任意固定次多项式，这需要 $2^{K-o(K)}$ 个区域，输入规模的任意固定次多项式也无法吸收。
+Remove the conflict edges between leaves and set $r=h$. Each tree offers $2^h$ choices, and every combination attains the minimum independent deletion budget. A candidate region of size $s$ contains the selected markers for at most $s^r$ combinations. Even if the regions only need to cover the part of each optimum outside a specified ordinary OCT, at least $2^{hr}/s^r$ regions are required. If $s$ is any fixed polynomial in the budget, the construction needs $2^{K-o(K)}$ regions, beyond what any fixed polynomial in the input size can absorb.
 
-这个计数下界只针对保留**所有**最优解。一个决策算法只需保留一份解。团归约才直接约束这种算法。
+This counting bound concerns preserving **every** optimum. A decision algorithm only needs to preserve one solution. The reduction from Clique directly constrains such an algorithm.
 
-## 查阅与复核
+## References and verification
 
-- [问题定义](IOCT/Basic.lean)、[树的选择与精确成本](IOCT/Tree.lean)、[图构造和最优值](IOCT/Graph.lean)
-- [团的语义](IOCT/Clique.lean)、[输入转换](IOCT/Encode.lean)、[机器时间推论](IOCT/Barrier.lean)、[收敛阈值](IOCT/EffectiveRate.lean)
-- [全部最优解的覆盖下界](IOCT/Pack.lean)、[9 点反例](IOCT/Gap.lean)
-- [可执行的小图程序和实验记录](independent-runs/README.md)。程序使用精确 SAT 搜索，无次指数速度保证。
+- [Problem definitions](IOCT/Basic.lean) · [Tree choices and exact cost](IOCT/Tree.lean) · [Graph construction and optimum](IOCT/Graph.lean)
+- [Clique semantics](IOCT/Clique.lean) · [Input transformation](IOCT/Encode.lean) · [Machine-time consequence](IOCT/Barrier.lean) · [Convergence thresholds](IOCT/EffectiveRate.lean)
+- [Lower bound for covering all optima](IOCT/Pack.lean) · [Nine-vertex counterexample](IOCT/Gap.lean)
+- The runnable small-graph program uses exact SAT search and has no subexponential time guarantee. [Program and experimental results](independent-runs/README.md)
 
-在已配置的 Lean 环境中运行 `lake build IOCT`。[IOCT.lean](IOCT.lean) 自动检查主要定理的传递公理，只允许 `propext`、`Classical.choice` 和 `Quot.sound`。可以在 PowerShell 7 中导出定理及其依赖，从空环境重放。
+Run `lake build IOCT` in a configured Lean environment. The build automatically checks that the main theorems depend transitively on only `propext`, `Classical.choice`, and `Quot.sound`. In PowerShell 7, you can export the theorems and their dependencies and replay them from an empty environment. [Axiom checks](IOCT.lean)
 
 ~~~powershell
 lake build IOCT
@@ -92,4 +92,4 @@ leanchecker --from-export .tools/ioct.ndjson
 python -B independent-runs/check.py
 ~~~
 
-证明入口是 [IOCT/Result.lean](IOCT/Result.lean)。`subexp_iff_pinned` 没有算法假设。`conditional_lower_bound` 和 `oct_rate_excluded` 接受假设 `¬ CliqueFPT`。`clique_consequence` 处理不要求有效收敛的速率。机器时间结论都指判定，跑图程序另可输出见证。
+`subexp_iff_pinned` has no algorithmic assumptions. `conditional_lower_bound` and `oct_rate_excluded` take the hypothesis `¬ CliqueFPT`. `clique_consequence` handles rates without an effective convergence requirement. The machine-time results concern decision algorithms. The runnable graph program can also return witnesses. [Main proof entry point](IOCT/Result.lean)

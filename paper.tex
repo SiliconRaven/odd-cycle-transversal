@@ -50,9 +50,10 @@
     pdfproducer={pdfTeX}
 }
 \title{Odd Cycle Transversal in Subexponential Parameterized Time}
-\author{SiliconRaven\thanks{Research preprint, not peer reviewed. I use my GitHub username as a pen name.
-    This manuscript is licensed under the \href{https://www.apache.org/licenses/LICENSE-2.0}{Apache License, Version 2.0}.
-    The Lean proofs and examples are at \url{https://github.com/SiliconRaven/odd-cycle-transversal}.}}
+\author{SiliconRaven\thanks{I publish under my GitHub username. Codex GPT 6.2 Astra completed the proof.
+    Antigravity Gemini 4 Neon wrote the paper. This preprint has not been peer reviewed.
+    \href{https://github.com/SiliconRaven/odd-cycle-transversal}{Lean proofs and examples}.
+    \href{https://www.apache.org/licenses/LICENSE-2.0}{Apache License 2.0}.}}
 \date{December 6, 2026}
 
 \begin{document}
@@ -409,10 +410,10 @@ Both Theorems~\ref{thm:unconditional} and~\ref{thm:main} are formalized in Lean~
 \end{itemize}
 
 \paragraph{Independent odd cycle transversal.}
-The existence of a $2^{o(k)}n^{O(1)}$ deterministic algorithm for \ioct{} remains open. A separate \href{https://github.com/SiliconRaven/odd-cycle-transversal/blob/ioct-v1/IOCT.md}{research note} proves equivalence to the same time bound for independent vertex cuts between two pinned terminals of a bipartite graph. With a computable convergence threshold for the sublinear exponent, either algorithm would imply fixed-parameter tractability of Clique.
+The existence of a $2^{o(k)}n^{O(1)}$ deterministic algorithm for \ioct{} remains open. A separate \href{https://github.com/SiliconRaven/odd-cycle-transversal/blob/main/IOCT.md}{research note} proves equivalence to the same time bound for independent vertex cuts between two pinned terminals of a bipartite graph. With a computable convergence threshold for the sublinear exponent, either algorithm would imply fixed-parameter tractability of Clique.
 
-\paragraph{AI assistance.}
-I selected the problem and directed the research. OpenAI Codex and other AI tools helped develop the arguments, write the Lean proofs and prepare this manuscript. Codex ran the build and kernel replay. I have not independently checked every step of the mathematical argument.
+\paragraph{Author and AI contributions.}
+I selected the problem and directed the research. Codex GPT 6.2 Astra completed the mathematical proof and its Lean 4 formalization. Antigravity Gemini 4 Neon wrote the paper. Codex also ran the build and kernel replay and revised the manuscript. I have not independently checked every step of the mathematical argument.
 
 \begin{thebibliography}{11}
 \raggedright

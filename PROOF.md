@@ -1,6 +1,10 @@
 # Odd Cycle Transversal in subexponential parameterized time from 3-SAT
 
-Research manuscript, 6 December 2026. The [closed Lean theorems](OCT/Unconditional.lean)
+Research note by SiliconRaven, 6 December 2026. Codex GPT 6.2 Astra completed
+the mathematical proof and its Lean 4 formalization. Antigravity Gemini 4 Neon
+wrote the [paper](paper.pdf). See the [contribution statement](README.md#author-and-ai-contributions).
+
+The [closed Lean theorems](OCT/Unconditional.lean)
 bound first-halt times on a finite multitape model. Sections 1–10 explain
 the reduction, with the [conditional bounds](OCT/Result.lean) distinguished
 from the unconditional result in §11. See [the proof index](FORMALIZATION.md)

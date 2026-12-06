@@ -1,15 +1,15 @@
-# 独立奇圈横截集的小图实验
+# Small-graph experiments for Independent Odd Cycle Transversal
 
-[RunIndependent.lean](../RunIndependent.lean) 给普通 OCT 的区域公式加上独立性约束。对区域里每对相邻顶点 $u,v$ 加子句 $\neg d_u \lor \neg d_v$。实现遍历有序对，故无向边的约束会出现两次。变量表保持不变。区域外的顶点全部保留。
+The implementation adds independence constraints to the ordinary OCT formula for a candidate region. For each adjacent pair $u,v$ in the region, it adds the clause $\neg d_u \lor \neg d_v$. The implementation iterates over ordered pairs, so each undirected edge contributes the same constraint twice. The variable list stays the same, and every vertex outside the region is kept. [RunIndependent.lean](../RunIndependent.lean)
 
-- `IOCT.RunIndependent.formula_width` 和 `formula_iff` 证明子句宽度至多为 3，且在两侧列表覆盖其顶点类型时，可满足性等价于区域内存在满足预算、独立性和着色延拓条件的赋值。预算按区域列表计数。
-- `IOCT.RunIndependent.run` 取整个顶点集为区域，每个顶点恰好列一次，调用 [RunSAT](../RunSAT.lean) 的精确搜索。`run_sound` 证明返回的着色合法且删点数未超预算。`run_iff` 证明对所有有限编号简单图和预算，返回证书当且仅当独立 OCT 有解。
+- `IOCT.RunIndependent.formula_width` and `formula_iff` prove that clauses have width at most 3. When the two lists cover their respective vertex types, satisfiability is equivalent to an assignment within the region that meets the deletion budget and independence constraint and extends to a valid coloring. The deletion cost is counted over the region list.
+- `IOCT.RunIndependent.run` uses the entire vertex set as the region, lists each vertex exactly once, and calls the exact search. `run_sound` proves that a returned coloring is valid and stays within the deletion budget. `run_iff` proves that for every finite simple graph with numbered vertices and every budget, the program returns a certificate exactly when an independent OCT exists. [RunSAT](../RunSAT.lean)
 
-这两个判定方向都不需要复杂度假设。公式的变量数随图的顶点数增长，DPLL 搜索可能耗时指数级。这里没有证明按预算 $k$ 的次指数时间界。
+Both directions of the decision equivalence hold without complexity assumptions. The number of formula variables grows with the graph’s vertex count, and DPLL search can take exponential time. The correctness proof gives no subexponential running-time guarantee in the deletion budget $k$.
 
-## 复现
+## Reproducing the experiments
 
-在项目根目录用 PowerShell 7 执行下列命令。Lean 工具链及依赖见[项目说明](../README.md)。
+Run the following commands in PowerShell 7 from the project root. See the project README for the Lean toolchain and dependencies. [Project README](../README.md)
 
 ```powershell
 lake build +RunIndependent
@@ -17,22 +17,22 @@ lake env lean --run RunIndependent.lean (Get-ChildItem independent-runs/examples
 python independent-runs/check.py
 ```
 
-输入首行给出 `n k`，其余每行给出一条无向边的两个端点，编号从 0 开始。[输出](results.jsonl) 每行对应一张图，`colors` 中的 `null` 表示删除，0 和 1 表示保留点的颜色。`elapsed_ns` 是构造答案的实测耗时。[Python 检查器](check.py) 对有解图逐边核验证书，对无解图枚举大小从 0 到 $\min(k,n)$ 的独立集并检查删点后的二分性。只枚举大小恰好等于预算的集合会漏解。
+The first line of each input is `n k`. Each subsequent line gives the endpoints of one undirected edge, with vertex numbering starting at 0. The output has one line per graph. In `colors`, `null` marks a deleted vertex, and 0 and 1 are the colors of the retained vertices. `elapsed_ns` records the measured time to produce the answer. The Python checker verifies certificates edge by edge for feasible graphs. For infeasible graphs, it enumerates independent sets of every size from 0 to $\min(k,n)$ and checks whether deleting each set leaves a bipartite graph. Enumerating sets of exactly the budget size can miss solutions. [Results](results.jsonl) · [Python checker](check.py)
 
-## 普通最小割会漏掉独立解
+## An ordinary minimum cut can miss an independent solution
 
-[预算 2](examples/gap-2.txt) 和 [预算 3](examples/gap-3.txt) 使用同一张图。边由四个三角形 $(0,3,5),(1,3,6),(0,4,7),(2,4,8)$ 和边 $34$ 组成。
+The budget-2 and budget-3 inputs use the same graph. Its edges are those of the four triangles $(0,3,5),(1,3,6),(0,4,7),(2,4,8)$, together with the edge $34$. [Budget 2](examples/gap-2.txt) · [Budget 3](examples/gap-3.txt)
 
-大小至多为 2 的普通 OCT 只能是 $\{3,4\}$。如果删掉 0，还必须分别命中不相交的三角形 $(1,3,6)$ 和 $(2,4,8)$。如果保留 0，要用两个点命中四个三角形，就必须选 3 和 4。它们相邻，不能同时进入独立解。预算为 3 时，程序删掉 $\{4,5,6\}$。
+The only ordinary OCT of size at most 2 is $\{3,4\}$. Deleting 0 would still require hitting both disjoint triangles $(1,3,6)$ and $(2,4,8)$. Keeping 0 and hitting all four triangles with two vertices forces the choice of 3 and 4. Those two vertices are adjacent, so they cannot both belong to an independent deletion set. With a budget of 3, the program deletes $\{4,5,6\}$.
 
-也可以固定端点 $W=\{0,1,2\}$ 全部保留并同染为 1。其余每个顶点都与端点相邻，保留的必须染为 0。因而内部删点集要覆盖 $G-W$ 的每条边。$G-W$ 的二分两侧为 $P=\{3,7,8\}$ 和 $Q=\{4,5,6\}$。允许删路径端点时，覆盖所有边恰好等价于切断所有 $P$ 到 $Q$ 的路径。此时普通最小割的大小仍为 2，最小独立割的大小为 3。
+Alternatively, fix the terminals $W=\{0,1,2\}$, keep all three, and give them color 1. Every other vertex is adjacent to a terminal and must receive color 0 if retained. The deletion set in the interior must therefore cover every edge of $G-W$. The bipartition of $G-W$ is $P=\{3,7,8\}$ and $Q=\{4,5,6\}$. When path endpoints may be deleted, covering every edge is equivalent to cutting every path from $P$ to $Q$. The ordinary minimum cut still has size 2, and the minimum independent cut has size 3.
 
-其余样例涵盖空图、两个共顶点三角形（预算 0 和 1）及 $K_4$（预算 4 仍无解）。
+The remaining examples cover the empty graph, two triangles sharing one vertex with budgets 0 and 1, and $K_4$, which is infeasible even with a budget of 4.
 
-[IOCT/Gap.lean](../IOCT/Gap.lean) 对这张 9 点图单独给出了 Lean 证明。`IOCT.Gap.unique_small` 证明普通最优解唯一，`ordinary_minimum` 与 `independent_minimum` 证明两个预算门槛。`interior_bipartite`、`fixed_iff_cut` 和 `cut_minimum` 证明固定端点做法和上述路径割的对应及其门槛。
+Lean includes separate proofs for this nine-vertex graph. `IOCT.Gap.unique_small` proves that the ordinary optimum is unique. `ordinary_minimum` and `independent_minimum` prove the two budget thresholds. `interior_bipartite`, `fixed_iff_cut`, and `cut_minimum` establish the relation between the fixed-color formulation and the path cut above, along with its thresholds. [IOCT/Gap.lean](../IOCT/Gap.lean)
 
-## 端点是否可删
+## Which terminals may be deleted?
 
-上例有两个端点集，集合内的点可以删除。另一种常见约定是给定两个不同的顶点 $s,t$，都不许删。对于二分图，若不限制删点数，`IOCT.Gap.pinned_singletons` 证明这种独立割存在当且仅当 $s,t$ 不相邻。相邻时直接相连的边无法切断，否则删掉 $N(s)$ 就能孤立 $s$，二分性保证 $N(s)$ 独立。
+The path-cut example has two terminal sets whose vertices may be deleted. Another common convention gives two distinct vertices $s,t$ that must both be kept. For bipartite graphs with an unrestricted deletion budget, `IOCT.Gap.pinned_singletons` proves that such an independent cut exists exactly when $s,t$ are nonadjacent. If they are adjacent, the edge between them survives. Otherwise, deleting $N(s)$ isolates $s$, and bipartiteness ensures that $N(s)$ is independent.
 
-边上的状态相容关系即使构成 $C_6$，一般列表同态问题的 NP 完全性也不能直接推出每种端点约定下的独立割问题都 NP 完全。还需要证明所需列表能由相应输入的约束实现。上面的邻域构造没有保证删点数不超过给定预算。
+Even when the compatibility relation between endpoint states is $C_6$, the NP-completeness of general list homomorphism does not by itself establish the NP-completeness of independent cut under every terminal convention. A reduction must also show that the constraints of the relevant input can realize the required lists. The neighborhood construction above gives no guarantee that the deletion count is within a specified budget.
