@@ -1,3 +1,4 @@
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.Order.Floor.Div
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Real.Sqrt
@@ -96,13 +97,12 @@ theorem rounded {m i : ℕ} {q : ℝ} (hm : 0 < m) (hi : i ≤ Nat.log 2 m)
   · linarith [mul_le_mul_of_nonneg_right hl hc]
   · linarith [mul_le_mul_of_nonneg_right hu hc]
 
-private lemma overhead_le {m i : ℕ} {q : ℝ} (hm : 2 ≤ m) (hi : i ≤ Nat.log 2 m)
-    (hl : (2 : ℝ) ^ i ≤ q) (hu : q ≤ 2 * 2 ^ i) :
+private lemma overhead_le {m i : ℕ} {q : ℝ} (hm : 2 ≤ m) (hq : 0 < q)
+    (bounds : (m : ℝ) / q ≤ block m i ∧ (block m i : ℝ) ≤ 4 * m / q) :
     overhead m (block m i) ≤ 4 * log m ^ 2 + (4 * m / q) * log (2 * q) := by
   have hm' : 0 < m := by omega
-  have hq : 0 < q := lt_of_lt_of_le (by positivity) hl
   obtain ⟨hb, hb', _, _⟩ := block_bounds (i := i) hm'
-  obtain ⟨h₁, h₂⟩ := rounded hm' hi hl hu
+  obtain ⟨h₁, h₂⟩ := bounds
   have hp : (0 : ℝ) < block m i := by exact_mod_cast hb
   have hm'' : (block m i : ℝ) ≤ m := by exact_mod_cast hb'
   have hlo : (1 : ℝ) ≤ 2 * m / block m i := (le_div_iff₀ hp).2 (by linarith)
@@ -140,7 +140,7 @@ theorem qualitative {A : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hC : 0
       field_simp
   have ho : overhead m (block m i) ≤ 12 * δ * m := calc
     _ ≤ 4 * log m ^ 2 + (4 * m / q) * log (2 * q) :=
-      overhead_le hm hidx le_rfl (by linarith)
+      overhead_le hm hq (rounded (by omega) hidx le_rfl (by linarith))
     _ ≤ 4 * (δ * m) + (4 * m / q) * (δ * (2 * q)) := by
       gcongr
       change log ((2 : ℝ) ^ (i + 1)) ^ 1 ≤ δ * 2 ^ (i + 1) at hi
@@ -200,9 +200,74 @@ private lemma loglog_le {m n : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
     _ = log 3 + log (log m) := log_mul (by norm_num) (by linarith)
     _ ≤ _ := by linarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 3)]
 
+/-- Integer-only choice of configuration for the quantitative SAT premise. -/
+def index (m : ℕ) := Nat.log 16 (Nat.log 4 m)
+
+theorem index_le (m : ℕ) : index m ≤ Nat.log 2 m := by
+  by_cases h : m = 0
+  · simp [index, h]
+  have hd := Nat.pow_log_le_self 4 h
+  exact (Nat.log_le_self 16 _).trans (Nat.le_log_of_pow_le (by decide)
+    ((Nat.pow_le_pow_left (by decide : 2 ≤ 4) _).trans hd))
+
+theorem index_scale {m : ℕ} (hm : 4 ≤ m) :
+    (2 : ℝ) ^ index m ≤ scale m ∧ scale m ≤ 3 * 2 ^ index m := by
+  let t := Nat.log 4 m
+  let i := index m
+  have ht : 0 < t := Nat.log_pos (by decide) hm
+  have h₁ : (4 : ℝ)^t ≤ m := by exact_mod_cast Nat.pow_log_le_self 4 (by omega : m ≠ 0)
+  have h₂ : (m : ℝ) ≤ (4 : ℝ)^(t+1) := by
+    exact_mod_cast (Nat.lt_pow_succ_log_self (by decide : 1 < 4) m).le
+  have h₃ : (16 : ℝ)^i ≤ t := by exact_mod_cast Nat.pow_log_le_self 16 ht.ne'
+  have h₄ : (t : ℝ)+1 ≤ 16^(i+1) := by
+    exact_mod_cast Nat.succ_le_of_lt (Nat.lt_pow_succ_log_self (by decide : 1 < 16) t)
+  have h5 : 1 ≤ log 4 := (le_log_iff_exp_le (by norm_num)).2 (by linarith [exp_one_lt_three])
+  have h6 : log 4 ≤ 3 := by linarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 4)]
+  have hp : 0 ≤ log m := log_nonneg (by exact_mod_cast (by omega : 1 ≤ m))
+  have hs : scale m ^ 4 = log m := by
+    unfold scale
+    rw [show 4 = 2 * 2 by rfl, pow_mul, sq_sqrt (sqrt_nonneg _), sq_sqrt hp]
+  have he : ((2 : ℝ) ^ i) ^ 4 = 16 ^ i := by
+    rw [← pow_mul, mul_comm, pow_mul]
+    norm_num
+  have hl : ((2 : ℝ)^i)^4 ≤ scale m ^ 4 := calc
+    _ = 16 ^ i := he
+    _ ≤ t := h₃
+    _ ≤ (t : ℝ) * log 4 := le_mul_of_one_le_right (by positivity) h5
+    _ ≤ log m := by rw [← log_pow]; exact log_le_log (by positivity) h₁
+    _ = _ := hs.symm
+  have hu : scale m ^ 4 ≤ (3 * (2 : ℝ) ^ i) ^ 4 := calc
+    _ = log m := hs
+    _ ≤ log ((4 : ℝ) ^ (t+1)) := log_le_log (by exact_mod_cast (by omega : 0 < m)) h₂
+    _ ≤ ((t : ℝ) + 1) * 3 := by rw [log_pow]; push_cast; gcongr
+    _ ≤ 16 ^ (i+1) * 3 := by gcongr
+    _ ≤ _ := by rw [mul_pow, he, pow_succ]; linarith [show 0 ≤ (16 : ℝ)^i by positivity]
+  have hz : 0 ≤ scale m := sqrt_nonneg _
+  exact ⟨(pow_le_pow_iff_left₀ (by positivity) hz (by decide : 4 ≠ 0)).1 hl,
+    (pow_le_pow_iff_left₀ hz (by positivity) (by decide : 4 ≠ 0)).1 hu⟩
+
+theorem index_block {m : ℕ} (hm : 4 ≤ m) :
+    (m : ℝ) / scale m ≤ block m (index m) ∧
+      (block m (index m) : ℝ) ≤ 4 * m / scale m := by
+  let b := block m (index m)
+  obtain ⟨hl, hu⟩ := index_scale hm
+  have hs : 0 < scale m := lt_of_lt_of_le (by positivity) hl
+  have hx : 1 ≤ log m := (le_log_iff_exp_le (by positivity)).2
+    (exp_one_lt_three.le.trans (by exact_mod_cast (by omega : 3 ≤ m)))
+  have hsm : scale m ≤ m := (scale_bounds hx).2.trans
+    (by linarith [log_le_sub_one_of_pos (by positivity : (0 : ℝ) < m)])
+  obtain ⟨hb, _, h₁, h₂⟩ := block_bounds (i := index m) (by omega : 0 < m)
+  have hb' : (1 : ℝ) ≤ b := by exact_mod_cast hb
+  have h₁' : (m : ℝ) ≤ (2 : ℝ)^index m * b := by exact_mod_cast h₁
+  have h₂' : (2 : ℝ)^index m * b ≤ m + (2 : ℝ)^index m := by exact_mod_cast h₂.le
+  change (m : ℝ) / scale m ≤ b ∧ (b : ℝ) ≤ 4 * m / scale m
+  refine ⟨(div_le_iff₀ hs).2 ?_, (le_div_iff₀ hs).2 ?_⟩
+  · linarith [mul_le_mul_of_nonneg_right hl (Nat.cast_nonneg (α := ℝ) b)]
+  · linarith [mul_le_mul_of_nonneg_right hu (sub_nonneg.mpr hb')]
+
 private lemma overhead_rate {m i : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
-    (hll : 1 ≤ log (log m)) (h₃ : log m ^ 3 ≤ m) (hi : i ≤ Nat.log 2 m)
-    (hlo : (2 : ℝ)^i ≤ scale m) (hhi : scale m ≤ 2 * 2^i) :
+    (hll : 1 ≤ log (log m)) (h₃ : log m ^ 3 ≤ m)
+    (bounds : (m : ℝ) / scale m ≤ block m i ∧ (block m i : ℝ) ≤ 4 * m / scale m) :
     overhead m (block m i) ≤ 12 * octRate m := by
   have hq := zero_lt_one.trans_le (scale_bounds hl).1
   have hs : log m ^ 2 ≤ octRate m := by
@@ -217,7 +282,7 @@ private lemma overhead_rate {m i : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
     linarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
   calc
     _ ≤ 4 * log m ^ 2 + (4 * m / scale m) * log (2 * scale m) :=
-      overhead_le hm hi hlo hhi
+      overhead_le hm hq bounds
     _ ≤ 4 * octRate m + (4 * m / scale m) * (2 * log (log m)) := by gcongr
     _ = _ := by unfold octRate; ring
 
@@ -237,36 +302,44 @@ private lemma solver_rate {m n C : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
     _ = _ := by rw [← hs, octRate]; field_simp
 
 /-- One of the same integer block sizes realizes the fourth-root tradeoff. -/
+theorem quantitative_index {A B : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (hC : 0 < C) (hf : ∀ᶠ n : ℕ in atTop, f n ≤ B * satRate n) :
+    ∀ᶠ m : ℕ in atTop, let i := index m
+      (m : ℝ) / scale m ≤ block m i ∧ (block m i : ℝ) ≤ 4 * m / scale m ∧
+      (padded C m i : ℝ) ≤ C * (m : ℝ) * scale m ∧
+      cost A C f m i ≤ (12 * A + 3 * C * B) * octRate m := by
+  obtain ⟨n, hn⟩ := eventually_atTop.1 hf
+  filter_upwards [large, eventually_ge_atTop C, eventually_ge_atTop n,
+    eventually_ge_atTop 4] with m h hCm hnm hm4
+  obtain ⟨hm, hl, hll, h₃⟩ := h
+  have hm' : 0 < m := by omega
+  let i := index m
+  have hi := index_le m
+  have hlo : (2 : ℝ)^i ≤ scale m := (index_scale hm4).1
+  obtain ⟨hb, hb'⟩ := index_block hm4
+  have hp : (padded C m i : ℝ) ≤ C * (m : ℝ) * scale m := by
+    simp only [padded, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    gcongr
+  refine ⟨hb, hb', hp, ?_⟩
+  obtain ⟨hp₁, hp₂⟩ := padded_bounds hC hm' hi
+  have hp₃ : padded C m i ≤ m ^ 3 := calc
+    _ ≤ C * m ^ 2 := hp₂
+    _ ≤ m * m ^ 2 := Nat.mul_le_mul_right _ hCm
+    _ = m ^ 3 := by ring
+  have ho := overhead_rate hm hl hll h₃ ⟨hb, hb'⟩
+  have hs := solver_rate hm hl hll hp₁ hp₃ hp
+  unfold cost
+  linarith [mul_le_mul_of_nonneg_left ho hA, mul_le_mul_of_nonneg_left hs hB,
+    hn _ (hnm.trans hp₁)]
+
 theorem quantitative {A B : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
     (hC : 0 < C) (hf : ∀ᶠ n : ℕ in atTop, f n ≤ B * satRate n) :
     ∀ᶠ m : ℕ in atTop, ∃ i ≤ Nat.log 2 m,
       (m : ℝ) / scale m ≤ block m i ∧ (block m i : ℝ) ≤ 4 * m / scale m ∧
       (padded C m i : ℝ) ≤ C * (m : ℝ) * scale m ∧
       cost A C f m i ≤ (12 * A + 3 * C * B) * octRate m := by
-  obtain ⟨n, hn⟩ := eventually_atTop.1 hf
-  filter_upwards [large, eventually_ge_atTop C, eventually_ge_atTop n] with m h hCm hnm
-  obtain ⟨hm, hl, hll, h₃⟩ := h
-  have hm' : 0 < m := by omega
-  obtain ⟨i, hlo, hhi⟩ := exists_nat_pow_near (scale_bounds hl).1 (by norm_num : (1 : ℝ) < 2)
-  rw [pow_succ'] at hhi
-  have him : (2 : ℝ) ^ i ≤ m := (hlo.trans (scale_bounds hl).2).trans
-    (by linarith [log_le_sub_one_of_pos (by exact_mod_cast hm' : (0 : ℝ) < m)])
-  have hi : i ≤ Nat.log 2 m := Nat.le_log_of_pow_le (by decide) (by exact_mod_cast him)
-  obtain ⟨hb, hb'⟩ := rounded hm' hi hlo hhi.le
-  have hp : (padded C m i : ℝ) ≤ C * (m : ℝ) * scale m := by
-    simp only [padded, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    gcongr
-  refine ⟨i, hi, hb, hb', hp, ?_⟩
-  obtain ⟨hp₁, hp₂⟩ := padded_bounds hC hm' hi
-  have hp₃ : padded C m i ≤ m ^ 3 := calc
-    _ ≤ C * m ^ 2 := hp₂
-    _ ≤ m * m ^ 2 := Nat.mul_le_mul_right _ hCm
-    _ = m ^ 3 := by ring
-  have ho := overhead_rate hm hl hll h₃ hi hlo hhi.le
-  have hs := solver_rate hm hl hll hp₁ hp₃ hp
-  unfold cost
-  linarith [mul_le_mul_of_nonneg_left ho hA, mul_le_mul_of_nonneg_left hs hB,
-    hn _ (hnm.trans hp₁)]
+  filter_upwards [quantitative_index hA hB hC hf] with m h
+  exact ⟨index m, index_le m, h⟩
 
 /-- The minimum is an analytical bound. The simulation runs all indices
 and need not evaluate the cost function. -/
@@ -316,18 +389,25 @@ private lemma rate_succ : ∀ᶠ k : ℕ in atTop, octRate (k + 1) ≤ 6 * octRa
     _ ≤ (2 * (k : ℝ)) * (3 * log (log k)) / scale k := by gcongr
     _ = _ := by ring
 
+/-- This rate needs neither real-number computation nor dovetail simulation. -/
+theorem index_rate {A B : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (hC : 0 < C) (hf : ∀ᶠ n : ℕ in atTop, f n ≤ B * satRate n) :
+    ∀ᶠ k : ℕ in atTop, cost A C f (k + 1) (index (k + 1)) ≤
+      6 * (12 * A + 3 * C * B) * octRate k := by
+  filter_upwards [(tendsto_add_atTop_nat 1).eventually (quantitative_index hA hB hC hf),
+    rate_succ] with k h₁ h₂
+  refine h₁.2.2.2.trans ?_
+  linarith [mul_le_mul_of_nonneg_left h₂ (by positivity : 0 ≤ 12 * A + 3 * C * B)]
+
 theorem best_quantitative {A B : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
     (hC : 0 < C) (hf : ∀ᶠ n : ℕ in atTop, f n ≤ B * satRate n) :
     ∀ᶠ k : ℕ in atTop, best A C f k ≤ 6 * (12 * A + 3 * C * B) * octRate k := by
-  filter_upwards [(tendsto_add_atTop_nat 1).eventually (quantitative hA hB hC hf),
-    rate_succ, large] with k h₁ h₂ h₃
-  obtain ⟨i, hi, _, _, _, h⟩ := h₁
+  filter_upwards [index_rate hA hB hC hf, large] with k h h₃
   have hrate : 0 ≤ octRate k := by
     have := h₃.2.2.1
     unfold octRate scale
     positivity
-  refine best_le hi (by positivity) (h.trans ?_)
-  linarith [mul_le_mul_of_nonneg_left h₂ (by positivity : 0 ≤ 12 * A + 3 * C * B)]
+  exact best_le (index_le _) (by positivity) h
 
 theorem Sublinear.tendsto {f : ℕ → ℝ} (hf : Sublinear f)
     (hp : ∀ᶠ n : ℕ in atTop, 0 ≤ f n) :
