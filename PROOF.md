@@ -186,12 +186,12 @@ the claimed quasipolynomial bounds.
 For list member $j$, put $2^{w_j(e)}$ at each allowed position $e$.
 A uniquely minimum matching makes the determinant nonzero
 by its uniquely smallest power of two. Interpolate each entry at consecutive
-integer grid points $j$ by a polynomial in $z$. Multiply the entire matrix
+integer grid points $j$ by a polynomial in $t$. Multiply the entire matrix
 by the factorial of the list length to clear denominators. Degrees and
 coefficient bit lengths are quasipolynomial by the Lagrange formula.
 Every matchable minor is now a nonzero polynomial, since some grid point
 works for it. With $M$ the maximum of 1 and the entry coefficient $\ell_1$
-norms, substitute $z=2+L!M^L$. The coefficient norm of any minor is at
+norms, substitute $t=2+L!M^L$. The coefficient norm of any minor is at
 most $L!M^L$, so its leading nonzero term dominates all lower terms.
 The resulting integers still have quasipolynomial bit length. This proves
 the lemma without listing the minors.
@@ -254,7 +254,7 @@ satisfies
 
 $$(D_{RR}-zA_{RR})y_R=z A_{RX} y_X.$$
 
-Indeed there is no injection from an active reverse port into $R$, since
+Indeed there is no arc from an active reverse port into $R$, since
 that would give a surviving $P$–$Q$ path. In the reverse graph any
 incoming interior arc to $R$ from outside $R$ must come from $X$.
 The displayed matrix has an inverse regular at zero, since its constant
