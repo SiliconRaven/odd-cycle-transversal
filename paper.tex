@@ -61,7 +61,7 @@ Our core contribution is a uniform \emph{transfer theorem}: given deterministic 
 \section{Introduction}
 \label{sec:intro}
 
-Given a finite undirected simple graph $G=(V,E)$ and a budget $k\in\N$, \oct{} (OCT) asks for at most $k$ vertices whose deletion leaves a bipartite graph; \eb{} asks for at most $k$ edges whose deletion leaves a bipartite graph. Reed, Smith, and Vetta~\cite{RSV04} proved that OCT is fixed-parameter tractable via iterative compression in $O(3^k knm)$ time, and Kratsch and Wahlstr\"om~\cite{KW14} obtained a randomized polynomial kernel via matroid representations and $O(k^3)$-vertex cut-covering sets, which Koana and Kumabe~\cite{KK26} recently derandomized.
+Given a finite undirected simple graph $G=(V,E)$ and a budget $k\in\N$, \oct{} (OCT) asks for at most $k$ vertices whose deletion leaves a bipartite graph; \eb{} asks for at most $k$ edges whose deletion leaves a bipartite graph. Reed, Smith, and Vetta~\cite{RSV04} proved that OCT is fixed-parameter tractable via iterative compression in $O(3^k knm)$ time, and Kratsch and Wahlstr\"om~\cite{KW14,KW20} obtained a randomized polynomial kernel via matroid representations and $O((|S|+|T|)^3)$-vertex cut-covering sets, which Koana and Kumabe~\cite{KK26} recently derandomized.
 
 Under the Exponential Time Hypothesis (ETH), neither problem admits a $2^{o(k)}n^{O(1)}$-time algorithm on general graphs. Following recent deterministic subexponential-time fixed-width CNF counting algorithms~\cite{OpenAI26,Anthropic26,CSLib26}, Kundu, Panolan, Saurabh, Xue, and Zehavi~\cite{KPSXZ26} developed a framework of reverse reductions from subexponential \sat{} to subexponential parameterized algorithms, and posed in Section~13:
 \begin{quote}
@@ -320,7 +320,7 @@ Correctness and size follow by induction from Lemma~\ref{lem:selection} (at most
 \section{Frequency Covering and Small \sat{} Reduction}
 \label{sec:cover-sat}
 
-\begin{theorem}[Frequency Covering]
+\begin{theorem}[Frequency Covering; cf.\ {\cite[Lemma~3.1]{KKN26}}]
 \label{thm:covering}
 Let $1\le b\le m$ and $B=\lceil 100m^2/b^2\rceil$. From $\cF_0,\dots,\cF_b$ of Theorem~\ref{thm:catalogue}, let $\mathcal{R}$ consist of $\bigcup_{j=0}^{b-1}\cF_j$ together with, for every subset $J$ of a member of $\cF=\cF_b$, the region
 \[
@@ -393,14 +393,15 @@ Both Theorems~\ref{thm:unconditional} and~\ref{thm:main} are formalized in Lean~
     \item \emph{Unconditional theorems} (\texttt{OCT/Unconditional.lean}):\\ \texttt{OCT.vertex\_subexponential} and \texttt{OCT.edge\_subexponential} prove Theorem~\ref{thm:unconditional} with \emph{zero algorithmic hypotheses}.
     \item \emph{Conditional transfer theorems} (\texttt{OCT/Result.lean}):\\ \texttt{OCT.Tape.vertex\_time} and \texttt{OCT.Tape.edge\_time} prove Theorem~\ref{thm:main}, including the sharper single-$\log\log k$ bound.
     \item Running time counts exact transitions until first halt (\texttt{Clock.First}) of a finite deterministic multitape Turing machine (\texttt{OracleMachine.Program}); the halting bit is the decision, and the emitted tape decodes to a certified solution verified against mathlib's \texttt{SimpleGraph.induce}, \texttt{deleteEdges}, and \texttt{IsBipartite}.
-    \item \texttt{OCT.lean} verifies at compile time that all exported theorems use only Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}s or custom axioms, and the exported bundle passes standalone \texttt{leanchecker} replay.
+    \item \texttt{OCT.lean} verifies at compile time that all exported theorems use only Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}s or custom axioms. Standalone \texttt{leanchecker} replay passes on the five exported declarations:\\
+    {\small\texttt{OCT.vertex\_subexponential}, \texttt{OCT.edge\_subexponential}, \texttt{OCT.Tape.input\_injective},\\ \texttt{OCT.Tape.ValidOutput.positive}, and \texttt{OCT.Tape.EdgeValidOutput.positive}.}
     \item Lean modules use finite-field walk-count hashing for isolation (\texttt{OCT/Isolation.lean}), Bird's determinant for bordered-minor column selection (\texttt{OCT/TapeSelection.lean}), a carry-save counter (\texttt{OCT/Counter.lean}, $23$ variables per vertex of $T$), and capped preflight guards (\texttt{OCT/TapeGuard.lean}).
 \end{itemize}
 
 \paragraph{Open problem: \ioct{}.}
 The third problem of~\cite[Section~13]{KPSXZ26}---\ioct{}, requiring the deleted vertices to form an independent set---remains open. While the \sat{} encoding in Section~\ref{sec:cover-sat} readily accommodates independence inside $T=W\cup J$ via clauses $(\neg d_u\lor\neg d_v)$, two structural barriers arise: (1) even with $(K,c)$ fixed on $W$, the bipartite compatibility relation on $(f=0,X,f=1)$ is isomorphic to $C_6$, whose list-homomorphism problem is NP-complete; and (2) an optimal independent separator in $H$ need not be a minimum $P$--$Q$ cut (nor the closest one). Deciding whether \emph{independent $(s,t)$-separator in a bipartite graph}, parameterized by cut size $k$, admits a $2^{o(k)}n^{O(1)}$-time algorithm from $2^{o(N)}$ \sat{} is a clean intermediate milestone.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{11}
 
 \bibitem{Anthropic26}
 Anthropic (Claude).
@@ -430,10 +431,22 @@ Tomohiro Koana and Soh Kumabe.
 \newblock Preprint, September 2026.
 \newblock \href{https://arxiv.org/abs/2609.29141}{arXiv:2609.29141}.
 
+\bibitem{KKN26}
+Tomohiro Koana, Soh Kumabe, and Jesper Nederlof.
+\newblock Subexponential-time algorithms for $k$-set cover and Hamiltonicity via containers.
+\newblock Preprint, December 2026.
+\newblock \href{https://arxiv.org/abs/2612.05927}{arXiv:2612.05927}.
+
 \bibitem{KW14}
 Stefan Kratsch and Magnus Wahlstr\"om.
 \newblock Compression via matroids: A randomized polynomial kernel for odd cycle transversal.
 \newblock \emph{ACM Transactions on Algorithms}, 10(4):20:1--20:15, 2014.
+
+\bibitem{KW20}
+Stefan Kratsch and Magnus Wahlstr\"om.
+\newblock Representative sets and irrelevant vertices: New tools for kernelization.
+\newblock \emph{Journal of the ACM}, 67(3):16:1--16:50, 2020.
+\newblock \href{https://doi.org/10.1145/3390887}{doi:10.1145/3390887}.
 
 \bibitem{KPSXZ26}
 Madhumita Kundu, Fahad Panolan, Saket Saurabh, Jie Xue, and Meirav Zehavi.
