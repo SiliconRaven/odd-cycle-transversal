@@ -1,0 +1,6 @@
+{"elapsed_ns":9694597400,"file":"bowtie-k1.txt","yes":false}
+{"colors":[0,1,1,0,0],"deleted":[[1,2],[3,4]],"elapsed_ns":583293100,"file":"bowtie-k2.txt","yes":true}
+{"elapsed_ns":7338014900,"file":"cycle5-k0.txt","yes":false}
+{"colors":[0,1,0,1,1],"deleted":[[3,4]],"elapsed_ns":367616300,"file":"cycle5-k1.txt","yes":true}
+{"elapsed_ns":6323626000,"file":"k4-k1.txt","yes":false}
+{"colors":[0,1,1,0],"deleted":[[0,3],[1,2]],"elapsed_ns":671198800,"file":"k4-k2.txt","yes":true}
