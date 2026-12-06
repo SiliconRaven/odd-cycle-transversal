@@ -139,7 +139,7 @@ private theorem seek_eq {N j : ℕ} (f : ℕ → Run) (hj : j ≤ N)
 
 /-- Count proper divisors by explicit trial division. -/
 private def trial (n : ℕ) :=
-  total n fun d => if d = 1 then lit 0 else run .eq (run .mod (lit n) (lit d)) (lit 0)
+  total n fun d => if d ≤ 1 then lit 0 else run .eq (run .mod (lit n) (lit d)) (lit 0)
 
 private theorem trial_eq (n : ℕ) (hn : 2 ≤ n) : (trial n).val = 0 ↔ n.Prime := by
   simp only [trial, total_val, Finset.sum_eq_zero_iff, mem_range, Nat.prime_def_lt, hn,
@@ -147,11 +147,12 @@ private theorem trial_eq (n : ℕ) (hn : 2 ≤ n) : (trial n).val = 0 ↔ n.Prim
   constructor
   · intro h d hd hm
     by_contra he
-    simpa [he, run, apply, lit, hm] using h d hd
+    have hpos : d ≠ 0 := by intro h'; simp [h'] at hm; omega
+    simpa [show ¬d ≤ 1 by omega, run, apply, lit, hm] using h d hd
   · intro h d hd
-    by_cases he : d = 1
+    by_cases he : d ≤ 1
     · simp [he, lit]
-    · have hh : n % d ≠ 0 := fun hh => he (h d hd hh)
+    · have hh : n % d ≠ 0 := fun hh => he (h d hd hh).le
       simp [he, run, apply, lit, hh]
 
 private def primeStep (T i : ℕ) :=
@@ -332,22 +333,23 @@ theorem prime_slots (L : ℕ) : (findPrime L).slots ≤ size L ^ 7 := by
       ring_nf
       omega
 
-theorem rounds_slots (L : ℕ) : (findRounds L).slots ≤ size L ^ 5 := by
-  let q := size L
-  obtain ⟨hq, hL, _⟩ := small L
+theorem findRounds_slots (L q : ℕ) (hq : 4 ≤ q) (hL : L ≤ q) :
+    (findRounds L).slots ≤ q^5 := by
   have step (i : ℕ) (hi : i < L) : (roundsStep L i).slots ≤ 5*q+4 := by
     have ht := power_slots 2 i
     simp only [roundsStep, use, run, lit]
     split <;> omega
   calc
     _ ≤ L+1 + L*(5*q+5) + 3 := Nat.add_le_add_right (loop_slots _ _ _ step) 3
-    _ ≤ q+1 + q*(5*q+5) + 3 := by gcongr <;> omega
+    _ ≤ q+1 + q*(5*q+5) + 3 := by gcongr
     _ ≤ _ := by
       obtain ⟨z, hz⟩ := Nat.exists_eq_add_of_le hq
-      unfold q
       rw [hz]
       ring_nf
       omega
+
+theorem rounds_slots (L : ℕ) : (findRounds L).slots ≤ size L ^ 5 :=
+  findRounds_slots _ _ (small L).1 (Nat.le_of_succ_le (small L).2.1)
 
 private theorem digit_slots (p x : ℕ) (a b : Fin L) {q : ℕ}
     (hL : L ≤ q) (hp : p ≤ q) (hx : x ≤ q) :
@@ -498,5 +500,48 @@ theorem charge_le {q : ℕ} (hq : 2+L+bound L ≤ q) : charge L ≤ q^256 := by
         (Nat.mul_le_mul (Nat.pow_le_pow_left hq 13) (Nat.mul_le_mul h64 hs))
     _ = q^242 := by rw [← pow_mul, ← pow_add, ← pow_add, ← pow_add]
     _ ≤ _ := pow_le_pow_right₀ (by omega) (by decide)
+
+/-- Magnitudes used by the short formulas for the threshold, radix, power
+exponent and addresses of the recursive computation. -/
+theorem control_words (L : ℕ) :
+    let D := Matching.exponent L (count L) (bound L)
+    let M := cells L + (2*L)^4 + L*L + 2*threshold L + radix L (prime L) + D
+    M < 2 ^ (bits L - 1) := by
+  let q := size L
+  obtain ⟨h4, hL, _, _, _, _, hT, _, hr⟩ := small L
+  have hD := exponent_le L
+  have h2 : 2*L ≤ q^2 := by
+    rw [pow_two]
+    exact Nat.mul_le_mul (by omega) (by omega)
+  have h8 : (2*L)^4 ≤ q^8 := by
+    simpa only [← pow_mul] using Nat.pow_le_pow_left h2 4
+  have hL' := Nat.pow_le_pow_left hL 2
+  have hh : L*L ≤ q^2 := by rw [pow_two]; exact Nat.mul_le_mul (by omega) (by omega)
+  have hx : 16+2*q+2*q^2+q^4+q^8 ≤ q^13 := by
+    obtain ⟨z, hz⟩ := Nat.exists_eq_add_of_le h4
+    unfold q
+    rw [hz]
+    ring_nf
+    omega
+  have hq : 4 ≤ q^13 := h4.trans (Nat.le_self_pow (by decide) _)
+  have ht := Nat.lt_two_pow_self (n := q^13 - 2)
+  have hp : 2 ^ (q^13) = 4 * 2 ^ (q^13 - 2) := by
+    conv_lhs => rw [show q^13 = 2 + (q^13-2) by omega, pow_add]
+    rfl
+  dsimp only
+  unfold cells bits
+  unfold q at *
+  simp only [Nat.add_sub_cancel] at *
+  omega
+
+/-- Signed magnitude at a labeled entry. -/
+theorem label_bound {R C : Type*} (E : R → C → Prop) [DecidableRel E]
+    (u : R ↪ Fin L) (v : C ↪ Fin L) (a : R) (b : C) {q : ℕ}
+    (hq : 2+L+bound L ≤ q) : |Isolation.labels E u v a b| < 2^(q^13) := by
+  let r := label (u a) (v b) (decide (E a b))
+  have hs : r.slots ≤ q^13 := (label_slots _ _ _).trans (Nat.pow_le_pow_left hq _)
+  have h := (r.result_le.trans_lt r.safe).trans_le (Nat.pow_le_pow_right (by decide) hs)
+  rw [← label_val, abs_of_nonneg (Int.natCast_nonneg _)]
+  exact_mod_cast h
 
 end OCT.IsolationCost
