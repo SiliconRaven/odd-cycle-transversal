@@ -96,7 +96,7 @@ theorem Poly.weight (hl : Poly src (fun x => family (l x))) (nodup : ∀ x, (l x
   rw [same] at len
   simpa [Regions.weight, keep] using congrArg unary len.symm
 
-theorem Poly.region (hB : Poly src (fun x => unary (B x)))
+theorem Poly.frequencyRegion (hB : Poly src (fun x => unary (B x)))
     (hl : Poly src (fun x => family (l x))) (nodup : ∀ x, (l x).Nodup)
     (hs : Poly src (fun x => mask (s x))) :
     Poly src (fun x => mask (Regions.region (B x) (l x).toFinset (s x))) := by
@@ -137,7 +137,7 @@ theorem Poly.regionImages (hB : Poly src (fun x => unary (B x)))
   let probes := fun x => Stack.probeList (l x)
   let proj := fun z : Record probes => z.1
   have h := Poly.refl (fun z : Record probes => pack (src z.1) (mask z.2.val))
-  have cells := (h.left.trans (hB.reindex proj)).region
+  have cells := (h.left.trans (hB.reindex proj)).frequencyRegion
     (h.left.trans (hl.reindex proj)) (fun z => nodup z.1) h.right
   have table := (hl.probeList budget).mapRecords
     (f := fun x J => mask (Regions.region (B x) (l x).toFinset J)) cells
