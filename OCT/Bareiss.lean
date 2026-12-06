@@ -115,6 +115,24 @@ theorem Represents.step (inj : Function.Injective φ)
   simpa [update, List.append_assoc] using
     rep.exactDiv h.1 hne (by simpa [List.append_assoc] using hQ.1.1) hD.1
 
+theorem Represents.scan_eq (inj : Function.Injective φ) (hv : AtZero v φ)
+    (ha : ∀ e ∈ l₀, Small (a e.1 e.2) d b) (hr : Rectangle l₀)
+    (st : Reached v l₀ (fun i h => φ (a i h)) xs l c) (h : Represents a xs l den T) :
+    let D := Fintype.card ρ*d
+    l.argmax (fun e => weight D (T e)) = l.argmax (fun e => v (c e.1 e.2)) ∧
+      ∀ p ∈ l, first (T p) (D+1) = D+1 ↔ v (c p.1 p.2) = 0 := by
+  have hdeg (e : ι × ρ) (he : e ∈ l) :
+      (minor a (xs ++ [e])).natDegree ≤ Fintype.card ρ*d := ((st.bounded φ a ha hr).2.2 e he).1.1
+  constructor
+  · rw [← st.argmax_eq hr]
+    apply argmax_congr
+    intro x hx y hy
+    rw [← map_minor, ← map_minor]
+    exact weight_lt inj hv (h.2 x hx) (h.2 y hy) (hdeg x hx) (hdeg y hy)
+  intro p hp
+  rw [zero_iff (h.2 p hp) (hdeg p hp), ← st.zero_iff hr hp, ← map_minor,
+    v.zero_iff, map_eq_zero_iff φ inj]
+
 theorem pivots_eq (inj : Function.Injective φ) (hv : AtZero v φ)
     (ha : ∀ e ∈ l₀, Small (a e.1 e.2) d b) (hr : Rectangle l₀)
     (n : ℕ) (st : Reached v l₀ (fun i h => φ (a i h)) xs l c)
@@ -123,31 +141,41 @@ theorem pivots_eq (inj : Function.Injective φ) (hv : AtZero v φ)
   induction n generalizing xs l c den T with
   | zero => rfl
   | succ n ih =>
-    let D := Fintype.card ρ*d
-    let N := fun e => minor a (xs ++ [e])
-    have hdeg (e : ι × ρ) (he : e ∈ l) : (N e).natDegree ≤ D :=
-      ((st.bounded φ a ha hr).2.2 e he).1.1
-    have ho : l.argmax (fun e => weight D (T e)) = l.argmax (fun e => v (c e.1 e.2)) := by
-      rw [← st.argmax_eq hr]
-      apply argmax_congr
-      intro x hx y hy
-      rw [← map_minor, ← map_minor]
-      exact weight_lt inj hv (h.2 x hx) (h.2 y hy) (hdeg x hx) (hdeg y hy)
-    unfold D at ho
+    obtain ⟨ho, hz⟩ := h.scan_eq inj hv ha hr st
     rw [pivots, Selection.pivots, ho]
     cases hp : l.argmax (fun e => v (c e.1 e.2)) with
     | none => rfl
     | some p =>
       have hmem : p ∈ l := List.argmax_mem (by rw [hp]; simp)
-      have hz : first (T p) (D+1) = D+1 ↔ v (c p.1 p.2) = 0 := by
-        rw [zero_iff (h.2 p hmem) (hdeg p hmem), ← st.zero_iff hr hmem, ← map_minor,
-          v.zero_iff, map_eq_zero_iff φ inj]
-      unfold D at hz
-      simp only [hz]
+      simp only [hz p hmem]
       split
       · rfl
       next hn =>
         rw [ih (st.step hp hn) (h.step inj ha st hr hp hn)]
+
+/-- The caller supplies the row count and entry list. No full finite-type
+enumeration is required by this code. -/
+def run (n d : ℕ) (l : List (ι × ρ)) (A : ι → ρ → List ℤ) : Finset ι :=
+  let data := l.map (fun e => (e, A e.1 e.2))
+  pivots (n*d) n l [1] (read data)
+
+omit [Fintype ρ] in
+theorem Represents.init {A : ι → ρ → List ℤ} (hA : ∀ e ∈ l, Rep (A e.1 e.2) (a e.1 e.2)) :
+    Represents a [] l [1] (read (l.map fun e => (e, A e.1 e.2))) := by
+  constructor
+  · simpa using Rep.C 1
+  intro e he
+  rw [List.nil_append, minor_singleton]
+  unfold read
+  rw [List.lookup_graph (fun e => A e.1 e.2) he]
+  exact hA e he
+
+theorem run_eq {n : ℕ} {A : ι → ρ → List ℤ} (inj : Function.Injective φ) (hv : AtZero v φ)
+    (hn : n = Fintype.card ρ) (hr : Rectangle l) (ha : ∀ e ∈ l, Small (a e.1 e.2) d b)
+    (hA : ∀ e ∈ l, Rep (A e.1 e.2) (a e.1 e.2)) :
+    run n d l A = Selection.pivots v n l (fun i h => φ (a i h)) := by
+  subst n
+  exact pivots_eq inj hv ha hr _ Reached.init (Represents.init hA)
 
 end
 
@@ -155,9 +183,7 @@ end
 input degrees; the algorithm never needs a coefficient magnitude bound. -/
 def select [LinearOrder ι] [LinearOrder ρ] [Fintype ρ]
     (d : ℕ) (A : ι → ρ → List ℤ) (s : Finset ι) : Finset ι :=
-  let l := Selection.entries (ρ := ρ) s
-  let data := l.map (fun e => (e, A e.1 e.2))
-  pivots (Fintype.card ρ*d) (Fintype.card ρ) l [1] (read data)
+  run (Fintype.card ρ) d (Selection.entries s) A
 
 theorem select_eq [LinearOrder ι] [LinearOrder ρ] [Fintype ρ]
     {v : Valuation K Γ₀} {φ : Polynomial ℤ →+* K}
@@ -165,17 +191,10 @@ theorem select_eq [LinearOrder ι] [LinearOrder ρ] [Fintype ρ]
     {a : ι → ρ → Polynomial ℤ} {A : ι → ρ → List ℤ} {s : Finset ι} {d b : ℕ}
     (ha : ∀ i ∈ s, ∀ h, Small (a i h) d b) (hA : ∀ i ∈ s, ∀ h, Rep (A i h) (a i h)) :
     select d A s = Selection.select v (fun i h => φ (a i h)) s := by
-  let l := Selection.entries (ρ := ρ) s
-  have hb : ∀ e ∈ l, Small (a e.1 e.2) d b := by
-    rintro ⟨i, h⟩ he
-    exact ha i (by simpa [l] using he) h
-  apply pivots_eq inj hv hb (rectangle_entries s) _ Reached.init
-  constructor
-  · simpa using Rep.C 1
+  apply run_eq (b := b) inj hv rfl (rectangle_entries s)
+  · rintro ⟨i, h⟩ he
+    exact ha i (by simpa using he) h
   rintro ⟨i, h⟩ he
-  rw [List.nil_append, minor_singleton]
-  unfold read
-  rw [List.lookup_graph (fun e => A e.1 e.2) he]
-  exact hA i (by simpa [l] using he) h
+  exact hA i (by simpa using he) h
 
 end OCT.Bareiss
