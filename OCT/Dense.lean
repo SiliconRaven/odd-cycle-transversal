@@ -96,5 +96,75 @@ theorem conv (hA : Rep A p) (hB : Rep B q) (k : ℕ) : Dense.conv A B k = (p*q).
 theorem mul (hA : Rep A p) (hB : Rep B q) (hd : (p*q).natDegree ≤ d) :
     Rep (Dense.mul d A B) (p*q) := store (fun k _ => hA.conv hB k) hd
 
+theorem first_zero (h : Rep A (0 : Polynomial ℤ)) (n : ℕ) : first A n = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [first, ih, h.coeff]
+
+theorem first_nonzero (h : Rep A p) (hp : p ≠ 0) (n : ℕ) :
+    first A n = min n p.natTrailingDegree := by
+  induction n with
+  | zero => simp [first]
+  | succ n ih =>
+    rw [first, ih]
+    rcases lt_trichotomy n p.natTrailingDegree with hlt | heq | hgt
+    · simp [min_eq_left hlt.le, min_eq_left (Nat.succ_le_of_lt hlt), h.coeff,
+        Polynomial.coeff_eq_zero_of_lt_natTrailingDegree hlt]
+    · simp [heq, h.coeff, hp]
+    · simp [min_eq_right hgt.le, min_eq_right (show p.natTrailingDegree ≤ n+1 by omega), hgt]
+
+theorem first_eq (h : Rep A p) (hd : p.natDegree ≤ d) (hp : p ≠ 0) :
+    first A (d+1) = p.natTrailingDegree := by
+  rw [h.first_nonzero hp, min_eq_right]
+  have ht := Polynomial.natTrailingDegree_le_natDegree p
+  omega
+
+/-- With a known exact quotient, the next unknown coefficient times the
+trailing coefficient of the divisor is the remaining convolution term. -/
+theorem div_step (p q : Polynomial ℤ) (n : ℕ) :
+    let k := q.natTrailingDegree
+    (p*q).coeff (n+k) - ∑ i ∈ Finset.range n, p.coeff i * q.coeff (n+k-i) =
+      p.coeff n * q.coeff k := by
+  let k := q.natTrailingDegree
+  have hh : (p*q).coeff (n+k) =
+      ∑ i ∈ Finset.range (n+1), p.coeff i * q.coeff (n+k-i) := by
+    rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+    symm
+    apply Finset.sum_subset (Finset.range_mono (by omega))
+    intro i hi hni
+    simp only [Finset.mem_range] at hi hni
+    rw [Polynomial.coeff_eq_zero_of_lt_natTrailingDegree (show n+k-i < q.natTrailingDegree by omega)]
+    exact mul_zero _
+  dsimp only
+  rw [hh, Finset.sum_range_succ, Nat.add_sub_cancel_left, add_sub_cancel_left]
+
+theorem divide (hA : Rep A (p*q)) (hB : Rep B q) (hq : q ≠ 0) (n : ℕ) :
+    Dense.divide A B q.natTrailingDegree n = (List.range n).map p.coeff := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    let k := q.natTrailingDegree
+    have hs : (∑ i ∈ Finset.range n, get ((List.range n).map p.coeff) i * get B (n+k-i)) =
+        ∑ i ∈ Finset.range n, p.coeff i * q.coeff (n+k-i) :=
+      Finset.sum_congr rfl fun i hi => by rw [get_prefix _ (Finset.mem_range.mp hi), hB.coeff]
+    rw [Dense.divide, ih, List.range_succ, List.map_append, List.map_singleton]
+    dsimp only
+    rw [hs, hA.coeff, hB.coeff, div_step, Int.mul_ediv_cancel _ (Polynomial.coeff_natTrailingDegree_ne_zero.mpr hq)]
+
+theorem exactDiv (hA : Rep A (p*q)) (hB : Rep B q) (hq : q ≠ 0)
+    (hpdeg : p.natDegree ≤ d) (hqdeg : q.natDegree ≤ d) :
+    Rep (Dense.exactDiv d A B) p := by
+  rw [Dense.exactDiv, hB.first_eq hqdeg hq, hA.divide hB hq]
+  exact store (fun _ _ => rfl) hpdeg
+
 end Rep
+
+@[simp] theorem length_divide (A B : List ℤ) (k n : ℕ) : (divide A B k n).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [divide, ih]
+
+@[simp] theorem length_exactDiv (d : ℕ) (A B : List ℤ) : (exactDiv d A B).length = d+1 := by
+  simp [exactDiv]
+
 end OCT.Dense
