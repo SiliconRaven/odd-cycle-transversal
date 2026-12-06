@@ -1,5 +1,5 @@
 name = "oct"
-defaultTargets = ["OCT"]
+defaultTargets = ["OCT", "IOCT"]
 allowNonModules = true
 
 [[require]]
@@ -15,3 +15,6 @@ rev = "225558fa01522cc77217ded9ca1f576067756409"
 [[lean_lib]]
 name = "OCT"
 roots = ["OCT", "Compression", "Closest", "Cover", "RunSAT", "RunGraph", "MatrixRun", "RunEdges", "RunAgreement"]
+
+[[lean_lib]]
+name = "IOCT"
