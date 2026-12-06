@@ -163,6 +163,9 @@ theorem card_le {p : Procedure} {c : Nat} (hp : Spec p c)
     _ ≤ c*(4*Fintype.card W)^3 := h
     _ = _ := by ring
 
+/-- Input encoding, terminal masks and output conversion. -/
+def codecCharge (n : Nat) := 64*(n+1)^2
+
 /-- Build the whole Boolean table, then map the two universes and decode
 the returned set. Per entry allow full list scans for index conversion
 and bounded scalar operations including the edge and base-color queries.
@@ -175,11 +178,12 @@ def work (p : Procedure) (ticks : Cost)
   let A := S G hg
   let B := T G hg
   let Z := p n E A B
-  ticks n E A B + (wordCost+1)*16*(n+1)*(n^2 + A.card + B.card + Z.card + 1)
+  ticks n E A B + (wordCost+1)*16*(n+1)*(n^2 + A.card + B.card + Z.card + 1) +
+    (wordCost+1)*codecCharge n
 
 private theorem poly (n a t s z wordCost : Nat) (ht : t ≤ (2+n)^a)
     (hs : s ≤ n) (hz : z ≤ n) :
-    t + (wordCost+1)*16*(n+1)*(n^2 + s + z + 1) ≤ (2+n+wordCost)^(a+12) := by
+    t + (wordCost+1)*16*(n+1)*(n^2 + s + z + 1) + (wordCost+1)*codecCharge n ≤ (2+n+wordCost)^(a+12) := by
   let x := 2+n+wordCost
   have hm : 2 ≤ x := by omega
   have a' : 1 ≤ x^a := Nat.one_le_pow _ _ (by omega)
@@ -194,14 +198,23 @@ private theorem poly (n a t s z wordCost : Nat) (ht : t ≤ (2+n)^a)
     calc
       _ ≤ x*x^4*x*x^2 := by gcongr <;> omega
       _ = _ := by ring
-  have upper : 1+x^8 ≤ x^12 := by
+  have codec : (wordCost+1)*codecCharge n ≤ x^9 := by
+    have big : 64 ≤ x^6 := (by decide : 64 ≤ 2^6).trans (Nat.pow_le_pow_left hm _)
+    unfold codecCharge
     calc
-      _ ≤ 2*x^8 := by have : 1 ≤ x^8 := Nat.one_le_pow _ _ (by omega); omega
-      _ ≤ x^4*x^8 := Nat.mul_le_mul_right _ (by omega)
-      _ = _ := (pow_add x 4 8).symm
+      _ ≤ x*(x^6*x^2) := by gcongr <;> omega
+      _ = _ := by ring
+  have upper : 1+(x^8+x^9) ≤ x^12 := by
+    have prev : x^8 ≤ x^9 := Nat.pow_le_pow_right (by omega) (by decide)
+    have low : 1 ≤ x^9 := Nat.one_le_pow _ _ (by omega)
+    have big : 3 ≤ x^3 := (by decide : 3 ≤ 2^3).trans (Nat.pow_le_pow_left hm _)
+    calc
+      _ ≤ 3*x^9 := by omega
+      _ ≤ x^3*x^9 := Nat.mul_le_mul_right _ big
+      _ = _ := (pow_add x 3 9).symm
   calc
-    _ ≤ x^a + x^8 := Nat.add_le_add a0 charge
-    _ ≤ x^a*(1+x^8) := by
+    _ ≤ x^a + (x^8+x^9) := by omega
+    _ ≤ x^a*(1+(x^8+x^9)) := by
       rw [mul_add, mul_one]
       exact Nat.add_le_add_left (Nat.le_mul_of_pos_left _ a') _
     _ ≤ x^a*x^12 := Nat.mul_le_mul_left _ upper
