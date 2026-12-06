@@ -44,7 +44,7 @@ def rename (f : α → β) (F : CNF α) : CNF β :=
 @[simp] theorem length_rename (f : α → β) (F : CNF α) :
     (rename f F).length = F.length := List.length_map ..
 
-private abbrev Wire (α : Type u) (n : Nat) := α ⊕ Fin n
+abbrev Wire (α : Type u) (n : Nat) := α ⊕ Fin n
 
 private def count (xs : List α) (a : α → Bool) := (xs.filter a).length
 
@@ -57,18 +57,18 @@ private def count (xs : List α) (a : α → Bool) := (xs.filter a).length
   simp only [count, List.filter_map, List.length_map]
   rfl
 
-private inductive Task (α : Type u) where
+inductive Task (α : Type u) where
   | start (xs : List α) (k : Nat)
   | column (xs ys : List α) (r : α) (k : Nat)
 
-private def Task.holds (t : Task α) (a : α → Bool) : Prop :=
+def Task.holds (t : Task α) (a : α → Bool) : Prop :=
   match t with
   | .start xs k => count xs a ≤ k
   | .column xs ys r k => count xs a + (a r).toNat + 2 * count ys a ≤ 2 * k + 1
 
 /-- Each pair releases 28 slots, of which 20 cover the carry and five
 cover its gates. The column overhead handles an unmatched last input. -/
-private def Task.reserve : Task α → Nat
+def Task.reserve : Task α → Nat
   | .start xs _ => 20 * xs.length
   | .column xs ys _ _ => 14 * xs.length + 20 * ys.length + 8
 
@@ -76,7 +76,7 @@ private def Task.reserve : Task α → Nat
 arithmetic. Each lifted wire takes five, each copied clause twenty (up
 to three literals with disjoint-interval index arithmetic). The initial
 length scan is included in the public count. -/
-private structure Encoding (t : Task α) (n : Nat) where
+structure Encoding (t : Task α) (n : Nat) where
   clauses : CNF (Wire α n)
   width : Width3 clauses
   size : clauses.length ≤ 5 * n
@@ -94,7 +94,7 @@ private theorem cost_step {n m r s w c : Nat} (hm : m ≤ n) (hr : s < r)
 
 /-- Splice a local gadget in front of a counter. Its outputs and the
 counter's fresh variables occupy disjoint intervals. -/
-private def splice {d n : Nat} {t : Task α} {q : Task (Wire α d)}
+def splice {d n : Nat} {t : Task α} {q : Task (Wire α d)}
     (F : CNF (Wire α d)) (hw : Width3 F) (hs : F.length ≤ 5 * d)
     (tail : Encoding q n) (visits : Nat) (hv : visits ≤ d + n) (hr : q.reserve < t.reserve)
     (hq : ∀ a, (∃ b, Sat F (Sum.elim a b) ∧ q.holds (Sum.elim a b)) ↔ t.holds a) :
@@ -135,7 +135,7 @@ private def splice {d n : Nat} {t : Task α} {q : Task (Wire α d)}
     Sat [[(x, b)]] a ↔ a x = b := by
   simp [Sat]
 
-private def gate (x y z : α) (op : Bool → Bool → Bool) : CNF α :=
+def gate (x y z : α) (op : Bool → Bool → Bool) : CNF α :=
   [[(x, true), (y, true), (z, op false false)],
    [(x, true), (y, false), (z, op false true)],
    [(x, false), (y, true), (z, op true false)],
@@ -150,7 +150,7 @@ private def gate (x y z : α) (op : Bool → Bool → Bool) : CNF α :=
   simp only [Sat, gate, List.forall_mem_cons]
   cases hx : a x <;> cases hy : a y <;> simp [hx, hy]
 
-private def fullAdder (x y r : α) : CNF (Wire α 5) :=
+def fullAdder (x y r : α) : CNF (Wire α 5) :=
   gate (.inl x) (.inl y) (.inr 0) Bool.xor ++
   gate (.inl x) (.inl y) (.inr 1) Bool.and ++
   gate (.inr 0) (.inl r) (.inr 2) Bool.and ++
@@ -182,7 +182,7 @@ private theorem fullAdder_spec (x y r : α) (a : α → Bool) (p : Nat → Prop)
       | _ => c
     exact ⟨b, ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, hp⟩
 
-private def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
+def compile (t : Task α) (n : Nat) (hn : t.reserve ≤ n) :
     Encoding t n :=
   match t with
   | .start [] k => ⟨[], by simp [Width3], by simp, by simp [Sat, Task.holds, count],
