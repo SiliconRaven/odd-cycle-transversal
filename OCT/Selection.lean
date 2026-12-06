@@ -1,6 +1,7 @@
 import Mathlib.RingTheory.Valuation.Basic
 import Mathlib.Algebra.Module.Pi
 import Mathlib.Data.List.MinMax
+import Mathlib.Data.Finset.Sort
 
 /-! §6. Elimination over a valued field. A maximum multiplicative valuation
 is a minimum order at zero. The input enumeration breaks ties. -/
@@ -16,14 +17,31 @@ def Generates (c : ι → ρ → K) (rows : Finset ρ) (s t : Finset ι) : Prop 
   ∀ i ∈ s, ∃ a : ι → K, (∀ j ∈ t, v (a j) ≤ 1) ∧
     ∀ h ∈ rows, c i h = ∑ j ∈ t, a j * c j h
 
-private def residual (c : ι → ρ → K) (p : ι × ρ) (i : ι) (h : ρ) : K :=
+/-- Subtract the pivot multiple from each column. -/
+def residual (c : ι → ρ → K) (p : ι × ρ) (i : ι) (h : ρ) : K :=
   c i h - (c i p.2 / c p.1 p.2) * c p.1 h
 
 section
 variable [DecidableEq ι] [DecidableEq ρ]
 
-private def remaining (l : List (ι × ρ)) (p : ι × ρ) :=
+/-- Delete both pivot indices from the active rectangle. -/
+def remaining (l : List (ι × ρ)) (p : ι × ρ) :=
   l.filter fun e => e.1 ≠ p.1 ∧ e.2 ≠ p.2
+
+/-- Look up a stored entry or zero outside the stored rectangle. -/
+def readTable (T : List ((ι × ρ) × K)) (i : ι) (h : ρ) :=
+  (T.lookup (i, h)).getD 0
+
+/-- Store the entire next rectangle. -/
+def nextTable (l : List (ι × ρ)) (c : ι → ρ → K) (p : ι × ρ) :=
+  (remaining l p).map (fun e => (e, residual c p e.1 e.2))
+
+theorem nextTable_apply (l : List (ι × ρ)) (c : ι → ρ → K) (p : ι × ρ)
+    {i : ι} {h : ρ} (he : (i, h) ∈ remaining l p) :
+    readTable (nextTable l c p) i h = residual c p i h := by
+  unfold readTable nextTable
+  rw [List.lookup_graph (fun e => residual c p e.1 e.2) he]
+  rfl
 
 /-- Scan each remaining rectangle for a pivot and tabulate its residual
 entries once. Fuel equal to the original row count suffices. -/
@@ -35,8 +53,8 @@ def pivots : ℕ → List (ι × ρ) → (ι → ρ → K) → Finset ι
     | some p =>
       if v (c p.1 p.2) = 0 then ∅ else
         let l' := remaining l p
-        let table := l'.map (fun e => (e, residual c p e.1 e.2))
-        insert p.1 (pivots n l' (fun i h => (table.lookup (i, h)).getD 0))
+        let table := nextTable l c p
+        insert p.1 (pivots n l' (readTable table))
 
 private theorem lift_step (c : ι → ρ → K) (p : ι × ρ) (r : Finset ρ)
     (s t : Finset ι) (ht : t ⊆ s.erase p.1) (hn : c p.1 p.2 ≠ 0)
@@ -125,7 +143,7 @@ theorem pivots_spec (n : ℕ) (l : List (ι × ρ)) (c : ι → ρ → K)
         exact v.zero_iff.mp (le_antisymm ((maxentry i his h hhr).trans_eq hz) zero_le)
       next hn =>
         let l' := remaining l p
-        let c' := fun i h => ((l'.map (fun e => (e, residual c p e.1 e.2))).lookup (i, h)).getD 0
+        let c' := readTable (nextTable l c p)
         let t := pivots v n l' c'
         have hl' (i) (h) : (i, h) ∈ l' ↔ i ∈ s.erase p.1 ∧ h ∈ r.erase p.2 := by
           simp [l', remaining, hl, and_left_comm, and_assoc, and_comm]
@@ -139,10 +157,8 @@ theorem pivots_spec (n : ℕ) (l : List (ι × ρ)) (c : ι → ρ → K)
           rw [v.map_div, div_le_one₀ (pos_iff_ne_zero.mpr hn)]
           exact maxentry i his p.2 hh
         have agrees (i) (his : i ∈ s.erase p.1) (h) (hhr : h ∈ r.erase p.2) :
-            c' i h = residual c p i h := by
-          unfold c'
-          rw [List.lookup_graph (fun e => residual c p e.1 e.2) ((hl' i h).mpr ⟨his, hhr⟩)]
-          rfl
+            c' i h = residual c p i h :=
+          nextTable_apply l c p ((hl' i h).mpr ⟨his, hhr⟩)
         intro i his
         obtain ⟨a, ha, eq⟩ := hg i his
         refine ⟨a, ha, fun h hhr => ?_⟩
@@ -152,6 +168,22 @@ theorem pivots_spec (n : ℕ) (l : List (ι × ρ)) (c : ι → ρ → K)
 end
 
 variable [Fintype ρ]
+
+/-- Canonical row and column enumeration for linearly ordered indices. -/
+def entries [LinearOrder ι] [LinearOrder ρ] (s : Finset ι) : List (ι × ρ) :=
+  s.sort (· ≤ ·) ×ˢ (Finset.univ : Finset ρ).sort (· ≤ ·)
+
+@[simp] theorem mem_entries [LinearOrder ι] [LinearOrder ρ] (s : Finset ι)
+    (i : ι) (h : ρ) : (i, h) ∈ entries s ↔ i ∈ s := by simp [entries]
+
+/-- Deterministic finite-set interface to elimination on ordered labels. -/
+def select [LinearOrder ι] [LinearOrder ρ] (c : ι → ρ → K) (s : Finset ι) : Finset ι :=
+  pivots v (Fintype.card ρ) (entries s) c
+
+theorem select_spec [LinearOrder ι] [LinearOrder ρ] (c : ι → ρ → K) (s : Finset ι) :
+    select v c s ⊆ s ∧ (select v c s).card ≤ Fintype.card ρ ∧
+      Generates v c Finset.univ s (select v c s) :=
+  pivots_spec v _ _ _ _ _ (by simp) rfl
 
 /-- A linear test taking a unit value on one column and values in the
 maximal ideal on all the others forces that label to be retained. -/
