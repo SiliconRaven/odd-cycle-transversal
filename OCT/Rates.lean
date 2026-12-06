@@ -67,7 +67,7 @@ noncomputable def octRate (m : ℕ) : ℝ := m * log (log m) / scale m
 def Sublinear (f : ℕ → ℝ) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, f n ≤ ε * n
 
-private lemma log_small (p : ℕ) {ε : ℝ} (hε : 0 < ε) :
+lemma log_small (p : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ x : ℝ in atTop, log x ^ p ≤ ε * x := by
   filter_upwards [(isLittleO_pow_log_id_atTop (n := p)).bound hε,
     eventually_ge_atTop (1 : ℝ)] with x h hx
@@ -97,7 +97,7 @@ theorem rounded {m i : ℕ} {q : ℝ} (hm : 0 < m) (hi : i ≤ Nat.log 2 m)
   · linarith [mul_le_mul_of_nonneg_right hl hc]
   · linarith [mul_le_mul_of_nonneg_right hu hc]
 
-private lemma overhead_le {m i : ℕ} {q : ℝ} (hm : 2 ≤ m) (hq : 0 < q)
+lemma overhead_le {m i : ℕ} {q : ℝ} (hm : 2 ≤ m) (hq : 0 < q)
     (bounds : (m : ℝ) / q ≤ block m i ∧ (block m i : ℝ) ≤ 4 * m / q) :
     overhead m (block m i) ≤ 4 * log m ^ 2 + (4 * m / q) * log (2 * q) := by
   have hm' : 0 < m := by omega
@@ -157,20 +157,20 @@ theorem qualitative {A : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hC : 0
 private lemma log_grows : Tendsto (fun m : ℕ => log m) atTop atTop :=
   tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
 
-private lemma large : ∀ᶠ m : ℕ in atTop,
+lemma large : ∀ᶠ m : ℕ in atTop,
     2 ≤ m ∧ 1 ≤ log m ∧ 1 ≤ log (log m) ∧ log m ^ 3 ≤ m := by
   filter_upwards [eventually_ge_atTop 2, log_grows.eventually (eventually_ge_atTop 1),
     (tendsto_log_atTop.comp log_grows).eventually (eventually_ge_atTop 1),
     log_nat_small 3 (by norm_num : (0 : ℝ) < 1)] with m h₁ h₂ h₃ h₄
   exact ⟨h₁, h₂, h₃, by simpa using h₄⟩
 
-private lemma scale_bounds {m : ℕ} (hl : 1 ≤ log m) :
+lemma scale_bounds {m : ℕ} (hl : 1 ≤ log m) :
     1 ≤ scale m ∧ scale m ≤ log m := by
   have h {x : ℝ} (hx : 1 ≤ x) : sqrt x ≤ x :=
     sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
   exact ⟨one_le_sqrt.mpr (one_le_sqrt.mpr hl), (h (one_le_sqrt.mpr hl)).trans (h hl)⟩
 
-private lemma log_scale {m : ℕ} (hl : 1 ≤ log m) :
+lemma log_scale {m : ℕ} (hl : 1 ≤ log m) :
     log (scale m) = log (log m) / 4 := by
   rw [scale, log_sqrt (sqrt_nonneg _), log_sqrt (by linarith)]
   ring
@@ -187,7 +187,7 @@ theorem octRate_sublinear : Sublinear octRate := by
   have h : log (log m) ≤ ε * scale m := by linarith
   linarith [mul_le_mul_of_nonneg_left h (Nat.cast_nonneg (α := ℝ) m)]
 
-private lemma loglog_le {m n : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
+lemma loglog_le {m n : ℕ} (hm : 2 ≤ m) (hl : 1 ≤ log m)
     (hll : 1 ≤ log (log m)) (h₁ : m ≤ n) (h₂ : n ≤ m ^ 3) :
     log (log n) ≤ 3 * log (log m) := by
   have hn : (1 : ℝ) < n := by exact_mod_cast (by omega : 1 < n)
@@ -357,7 +357,7 @@ theorem best_witness (A : ℝ) (C : ℕ) (f : ℕ → ℝ) (k : ℕ) :
     (Finset.nonempty_range_iff.mpr (Nat.succ_ne_zero _)) (cost A C f (k + 1))
   exact ⟨i, Nat.le_of_lt_succ (Finset.mem_range.mp hi), he.ge.trans (le_max_right _ _)⟩
 
-private lemma best_le {A : ℝ} {C : ℕ} {f : ℕ → ℝ} {k i : ℕ} {x : ℝ}
+lemma best_le {A : ℝ} {C : ℕ} {f : ℕ → ℝ} {k i : ℕ} {x : ℝ}
     (hi : i ≤ Nat.log 2 (k + 1)) (hx : 0 ≤ x) (h : cost A C f (k + 1) i ≤ x) :
     best A C f k ≤ x :=
   max_le hx ((Finset.inf'_le _ (Finset.mem_range.mpr (Nat.lt_succ_of_le hi))).trans h)
@@ -373,7 +373,7 @@ theorem best_sublinear {A : ℝ} {C : ℕ} {f : ℕ → ℝ} (hA : 0 ≤ A) (hC 
   push_cast
   nlinarith
 
-private lemma rate_succ : ∀ᶠ k : ℕ in atTop, octRate (k + 1) ≤ 6 * octRate k := by
+lemma rate_succ : ∀ᶠ k : ℕ in atTop, octRate (k + 1) ≤ 6 * octRate k := by
   filter_upwards [large] with k hk
   obtain ⟨hk, hl, hll, _⟩ := hk
   have hq := zero_lt_one.trans_le (scale_bounds hl).1
