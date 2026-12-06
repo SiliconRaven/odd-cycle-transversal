@@ -1,5 +1,6 @@
 import OCT.TapeEdgeModelPoly
 import OCT.TapeSimulate
+import OCT.InterpolationRate
 
 /-! Edge bipartization on finite binary tapes. A bounded simulation
 restarts with increasing fuel, without reading a complexity bound. -/
@@ -98,12 +99,14 @@ rates as the vertex solver. The output describes actual unordered edges. -/
 theorem edge_machine (hn : ∀ k, 0 ≤ g k)
     (hs : Tendsto (fun k : ℕ => g k / k) atTop (nhds 0))
     (hq : f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate)
+    (hinterp : InterpolationRate.Rate f g)
     (run : ∀ n (x : GraphInput n) k, ∃ t, Clock.First (motor P) (start P (input x k)) t true ∧
       ValidOutput x k ((step P)^[t] (start P (input x k))).emitted ∧
       (t : ℝ) ≤ (inputSize n k + 2 : ℝ)^d * (2 : ℝ)^g k) :
     ∃ (Q : Program) (e : ℕ) (r : ℕ → ℝ), (∀ k, 0 ≤ r k) ∧
       Tendsto (fun k : ℕ => r k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → r =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f r ∧
       ∀ n (x : GraphInput n) k, ∃ s, Clock.First (motor Q) (start Q (input x k)) s true ∧
         EdgeValidOutput x k ((step Q)^[s] (start Q (input x k))).emitted ∧
         (s : ℝ) ≤ (inputSize n k + 2 : ℝ)^e * (2 : ℝ)^r k := by
@@ -111,7 +114,7 @@ theorem edge_machine (hn : ∀ k, 0 ≤ g k)
     (test := fun x j => (edgeTrial P x j).reverse) (edgeTrial_poly P).reverse
   let b := 2*a
   refine ⟨Q,(8*d+2)*b, fun k => (b:ℝ)*g k, fun k => mul_nonneg (by positivity) (hn k),
-    Premises.scaled_tendsto hs b, fun h => (hq h).const_mul_left b, fun n x k => ?_⟩
+    Premises.scaled_tendsto hs b, fun h => (hq h).const_mul_left b, hinterp.scale b, fun n x k => ?_⟩
   let z := Problem.mk n x k
   obtain ⟨T,lim,hit,valid⟩ := edgeTrial_hit run z
   obtain ⟨j,_,hj,s,bnd,first,out⟩ := go z T (by simpa using hit)

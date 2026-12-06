@@ -21,6 +21,7 @@ theorem general_graph (cover : CoverBound Q c a) (sat : SatBound P f e)
     ∃ (M : Program) (d : ℕ) (g : ℕ → ℝ), (∀ k, 0 ≤ g k) ∧
       Tendsto (fun k => g k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g ∧
       ∀ n (x : GraphInput n) k, ∃ t, Clock.First (motor M) (start M (input x k)) t true ∧
         ValidOutput x k ((step M)^[t] (start M (input x k))).emitted ∧
         (t : ℝ) ≤ (inputSize n k + 2 : ℝ)^d * (2 : ℝ)^g k := by
@@ -34,10 +35,11 @@ theorem edge_bipartization (cover : CoverBound Q c a) (sat : SatBound P f e)
     ∃ (M : Program) (d : ℕ) (g : ℕ → ℝ), (∀ k, 0 ≤ g k) ∧
       Tendsto (fun k => g k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g ∧
       ∀ n (x : GraphInput n) k, ∃ t, Clock.First (motor M) (start M (input x k)) t true ∧
         EdgeValidOutput x k ((step M)^[t] (start M (input x k))).emitted ∧
         (t : ℝ) ≤ (inputSize n k + 2 : ℝ)^d * (2 : ℝ)^g k := by
-  obtain ⟨M,d,g,hn,hg,hq,hr⟩ := general_graph cover sat rate
-  exact edge_machine hn hg hq hr
+  obtain ⟨M,d,g,hn,hg,hq,hi,hr⟩ := general_graph cover sat rate
+  exact edge_machine hn hg hq hi hr
 
 end OCT.Tape

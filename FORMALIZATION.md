@@ -1,23 +1,34 @@
 # 怎样复核这份证明
 
-从 [OCT/Result.lean](OCT/Result.lean) 中的 `OCT.Tape.vertex_time` 和 `OCT.Tape.edge_time` 读起。图用编号顶点的对称、无自环邻接表表示。`GraphInput.ofGraph_eq` 证明任意这样的有限简单图都可以原样表示。删点条件直接使用 mathlib 的 `SimpleGraph.induce` 与 `IsBipartite`。
+从 [OCT/Unconditional.lean](OCT/Unconditional.lean) 中的 `OCT.vertex_subexponential` 和 `OCT.edge_subexponential` 读起。它们不接受任何参数，直接断言存在机器、次数和速率函数。[OCT.lean](OCT.lean) 在编译时检查两条定理及其两项关键依赖的最外层量词，并检查传递公理。
 
 ## 主定理的量词
 
-先固定两台外部机器及其性能保证，再得到一台有限控制、固定带数的确定性机器 $M$、一个多项式次数 $d$ 和一个函数 $g$。这同一组 $M,d,g$ 适用于所有图、顶点数 $n$ 和预算 $k$。机器首次停机时返回的布尔值为真，当且仅当实例有解。用 $t$ 表示首次停机前的转移次数。
+存在一个固定有限程序 $M$、固定多项式次数 $d$ 和非负函数 $g$，对所有顶点数 $n$、无向简单图和二进制预算 $k$，$M$ 首次停机时输出正确的判定位。图用对称、无自环的邻接表表示。`GraphInput.ofGraph_eq` 证明任何有限编号简单图都能原样表示。删点目标使用 mathlib 的 `SimpleGraph.induce` 和 `IsBipartite`。
 
-$$t\le (n+2)^d2^{g(k)},\qquad \lim_{k\to\infty}g(k)/k=0.$$
+$$t\le(n+2)^d 2^{g(k)},\qquad g(k)/k\to 0,\qquad
+g(k)=O\left(\frac{k(\log\log k)^{3/2}}{(\log k)^{1/4}}\right).$$
 
-若 3-SAT 指数是 $O(N\log\log N/\sqrt{\log N})$，还得到 $g(k)=O(k\log\log k/(\log k)^{1/4})$。速率函数采用自然对数，常数不依赖输入。小输入上的具体指数可以较大。
+$t$ 是首次停机前的实际转移次数。删点、删边各有一个定理，相应机器和常数可以不同。
 
-## 外部前提
+## 如何去掉两个前提
 
-[OracleMachine.lean](OCT/OracleMachine.lean) 给出有限转移表、固定数目的纸带、输入编码和首次停机定义。两种输入编码都证明了单射和长度上界。
+[OCT/Result.lean](OCT/Result.lean) 保留带参数的归约。现在调用它所需的参数都能由以下证明提供。
 
-- `CoverBound` 要求一台机器在多项式时间内输出一个集合，包含指定的两组端点，并对每对端点子集含有某个最小割。集合大小至多为端点总数三次方的常数倍。割允许删除端点。这是 [Koana–Kumabe 定理 1.2](https://arxiv.org/html/2609.29141v1) 的接口。[Preprocess.lean](OCT/Preprocess.lean) 将它转成原图的预处理。
-- `SatBound` 要求另一台机器在输入长度的多项式乘以 $2^{f(N)}$ 的步数内，正确判定宽度至多 3、所有 $N$ 个变量均出现的公式。主定理还要求 $f(N)/N\to0$ 或上述定量速率。只需判定可满足性。[TimedSAT.lean](OCT/TimedSAT.lean) 从同一台机器构造限时调用。
+| 需要的结论 | 证明 |
+|---|---|
+| 统一的次指数 SAT 判定机 | [SatCodec](OCT/SatCodec.lean) 将有序子句转换到 CSLib 并证明可满足性和变量数不变。[NativeMachine](OCT/NativeMachine.lean) 编译底层转移。[SatBridge.exists_interpolation](OCT/SatBridge.lean) 使用已证明的 [CSLib Frontier 精确计数结果](https://github.com/cslib-community/cslib-frontier/blob/225558fa01522cc77217ded9ca1f576067756409/CslibFrontier/Computability/Complexity/FineGrained/CountingNativeModelCount.lean)，检查计数是否为正。 |
+| 给所有活跃端点对同时保留某个最小割 | [Cubic.exists_cover](OCT/Cubic.lean) 给出多项式时间机器和大小至多 $3(\lvert S\rvert+\lvert T\rvert)^3$ 的覆盖集。 |
+| SAT 速率到 OCT 速率 | [InterpolationRate](OCT/InterpolationRate.lean) 用 $2^i$ 约为 $(\log k)^{1/4}/\sqrt{\log\log k}$ 的调度下标证明上界。算法不需要知道这个下标。 |
 
-没有把 OCT 可解性、名单性质或 OCT 的时间界设为前提。也没有在这个工程中重证或实现外部的割覆盖和 SAT 论文。匹配隔离、路径矩阵和选列都在项目内证明。
+确定性割覆盖采用 [Koana–Kumabe](https://arxiv.org/html/2609.29141v1) 的思路，在有理数上用连续二次幂采样。下面按依赖顺序列出新证明。
+
+1. [FoldDet](OCT/FoldDet.lean)、[Fold](OCT/Fold.lean) 证明窗口行列式非零及匹配下的列独立性。[FoldMatching](OCT/FoldMatching.lean) 证明小阻挡集带来的秩上界。
+2. [FoldSpace](OCT/FoldSpace.lean) 把列屏蔽前后的秩差转为坐标子空间在商空间里的维数。[Private](OCT/Private.lean) 和 [PrivateRank](OCT/PrivateRank.lean) 证明三重张量上的维数测试保留所有必选点，而且名单足够短。
+3. [Essential](OCT/Essential.lean)、[EssentialBypass](OCT/EssentialBypass.lean) 证明绕过一个非必选点之后，所有活跃端点对的最小割值仍然正确。每步重新计算名单。
+4. [TapeRank](OCT/TapeRank.lean)、[TapeCubic](OCT/TapeCubic.lean) 和 [EssentialMachine](OCT/EssentialMachine.lean) 实现秩计算、名单生成和绕过循环，导出同一程序对任意输入的机器时间界。
+
+**量化强度有区别。** 接入的 SAT 证明中指数为 $O(N(\log\log N)^2/\sqrt{\log N})$。早期有条件归约在更强的 SAT 速率下给出 $O(k\log\log k/(\log k)^{1/4})$ 的指数。本次无条件定理明确使用 $(\log\log k)^{3/2}$。
 
 ## 机器步数证明
 
@@ -73,8 +84,8 @@ $$t\le (n+2)^d2^{g(k)},\qquad \lim_{k\to\infty}g(k)/k=0.$$
 | 外部机器执行轨迹 | [OracleCalls.actual_le](OCT/OracleCalls.lean) 将实际转移步数、停机检查次数、输入编码长度及输出解码预算之和界在总工作量内。包括重复调用和超时。 |
 | 指数上界与极限 | [Rates](OCT/Rates.lean)、[Quasi](OCT/Quasi.lean)、[Premises](OCT/Premises.lean) |
 
-[早期主定理](OCT/Main.lean) 的上界针对这些计费公式。新的[机器步数定理](OCT/Result.lean)直接以另一种实现的停机步数为上界对象。仓库仍未认证 Lean 编译器生成的机器码，也没有把外部论文中的具体机器接入。
+[早期主定理](OCT/Main.lean) 的上界针对这些计费公式。新的[机器步数定理](OCT/Result.lean)直接以另一种实现的停机步数为上界对象。无条件定理使用这套机器时间证明。运行样例采用另一套能在小图上执行的搜索程序。[判定一致性](RunAgreement.lean)只比较答案。未认证 Lean 编译器生成的机器码。
 
 ## 工具与许可
 
-锁定 Lean 4.37.0-rc1、mathlib 31ce06eaadf4a200c0e1407c5f10953cf606b8f8。核对了各仓库锁定版本的 LICENSE 文件。mathlib、batteries、Qq、aesop、proofwidgets、importGraph、LeanSearchClient 和 plausible 为 Apache-2.0。Cli 为 MIT。依赖和缓存不提交到版本库。
+锁定 Lean 4.37.0-rc1、mathlib 31ce06eaadf4a200c0e1407c5f10953cf606b8f8。核对了各仓库锁定版本的 LICENSE 文件。mathlib、batteries、Qq、aesop、proofwidgets、importGraph、LeanSearchClient 和 plausible 为 Apache-2.0。Cli 为 MIT。新增的 cslib-frontier 225558fa01522cc77217ded9ca1f576067756409 和 cslib 5d861be63267a0680e6123f6a0e90a56b4c9fc22 均为 Apache-2.0，锁定版本中的其他依赖与原清单一致。依赖和缓存不提交到版本库。

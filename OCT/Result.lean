@@ -17,15 +17,16 @@ theorem vertex_time (cover : CoverBound Q c a) (sat : SatBound P f e)
     ∃ (M : Program) (d : ℕ) (g : ℕ → ℝ), (∀ k, 0 ≤ g k) ∧
       Tendsto (fun k => g k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g ∧
       ∀ n (x : GraphInput n) k, ∃ (t : ℕ) (yes : Bool),
         Clock.First (motor M) (start M (input x k)) t yes ∧
         (yes = true ↔ ∃ D : Finset (Fin n), D.card ≤ k ∧
           (x.graph.induce {v | v ∉ D}).IsBipartite) ∧
         ValidOutput x k ((step M)^[t] (start M (input x k))).emitted ∧
         (t : ℝ) ≤ ((n : ℝ)+2)^d * (2 : ℝ)^g k := by
-  obtain ⟨M,d,g,hg,hlim,hr,run⟩ := general_graph cover sat rate
-  obtain ⟨d',g',hn,hl,hq,bd⟩ := absorb_size (d := d) hg hlim hr
-  refine ⟨decision M,d',g',hn,hl,hq,fun n x k => ?_⟩
+  obtain ⟨M,d,g,hg,hlim,hr,hi,run⟩ := general_graph cover sat rate
+  obtain ⟨d',g',hn,hl,hq,hi',bd⟩ := absorb_size (d := d) hg hlim hr hi
+  refine ⟨decision M,d',g',hn,hl,hq,hi',fun n x k => ?_⟩
   obtain ⟨t,first,good,time⟩ := run n x k
   obtain ⟨first',out⟩ := decision_first first rfl
   refine ⟨t,_,first',?_,out.symm ▸ good,time.trans (bd n k)⟩
@@ -37,15 +38,16 @@ theorem edge_time (cover : CoverBound Q c a) (sat : SatBound P f e)
     ∃ (M : Program) (d : ℕ) (g : ℕ → ℝ), (∀ k, 0 ≤ g k) ∧
       Tendsto (fun k => g k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g ∧
       ∀ n (x : GraphInput n) k, ∃ (t : ℕ) (yes : Bool),
         Clock.First (motor M) (start M (input x k)) t yes ∧
         (yes = true ↔ ∃ D : Finset x.graph.edgeSet, D.card ≤ k ∧
           (x.graph.deleteEdges (EdgeTheorem.removed _ D)).IsBipartite) ∧
         EdgeValidOutput x k ((step M)^[t] (start M (input x k))).emitted ∧
         (t : ℝ) ≤ ((n : ℝ)+2)^d * (2 : ℝ)^g k := by
-  obtain ⟨M,d,g,hg,hlim,hr,run⟩ := edge_bipartization cover sat rate
-  obtain ⟨d',g',hn,hl,hq,bd⟩ := absorb_size (d := d) hg hlim hr
-  refine ⟨decision M,d',g',hn,hl,hq,fun n x k => ?_⟩
+  obtain ⟨M,d,g,hg,hlim,hr,hi,run⟩ := edge_bipartization cover sat rate
+  obtain ⟨d',g',hn,hl,hq,hi',bd⟩ := absorb_size (d := d) hg hlim hr hi
+  refine ⟨decision M,d',g',hn,hl,hq,hi',fun n x k => ?_⟩
   obtain ⟨t,first,good,time⟩ := run n x k
   obtain ⟨first',out⟩ := decision_first first rfl
   refine ⟨t,_,first',?_,out.symm ▸ good,time.trans (bd n k)⟩

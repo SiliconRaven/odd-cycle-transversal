@@ -167,4 +167,3 @@ theorem windows {V Y : Type*} [Fintype V] [Fintype Y] {d n : ℕ}
   exact ⟨r,hr,hn,fun i => hz (Fin.castLE hb i)⟩
 
 end OCT.Fold
-

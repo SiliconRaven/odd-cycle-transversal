@@ -1,5 +1,6 @@
 import OCT.TapeAdaptive
 import OCT.TapePass
+import OCT.InterpolationRate
 
 /-! The input-independent step count for the compiled search. -/
 namespace OCT.Tape
@@ -25,6 +26,7 @@ theorem Compressor.machine (p : Compressor c e f) (hf : ∀ n, 0 ≤ f n)
     ∃ (P : Program) (d : ℕ) (g : ℕ → ℝ), (∀ k, 0 ≤ g k) ∧
       Tendsto (fun k => g k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g ∧
       ∀ n (x : GraphInput n) k, ∃ t, Clock.First (motor P) (start P (input x k)) t true ∧
         ValidOutput x k ((step P)^[t] (start P (input x k))).emitted ∧
         (t:ℝ) ≤ (inputSize n k+2:ℝ)^d * (2:ℝ)^g k := by
@@ -33,7 +35,7 @@ theorem Compressor.machine (p : Compressor c e f) (hf : ∀ n, 0 ≤ f n)
   let D := Premises.thresholdDegree Solver.factor e
   let g := fun k => (r:ℝ) * Premises.joint A D Solver.factor f k
   have hC : 0 < Solver.factor := by decide
-  refine ⟨P,(3*D+5)*r,g,?_,?_,?_,?_⟩
+  refine ⟨P,(3*D+5)*r,g,?_,?_,?_,InterpolationRate.joint_scaled hA hC r,?_⟩
   · exact fun k => mul_nonneg (Nat.cast_nonneg _) (Premises.binary_nonneg _ _)
   · exact Premises.scaled_tendsto (Premises.joint_tendsto hA hC hs) r
   · exact fun hr => joint_rate hA hC hr r

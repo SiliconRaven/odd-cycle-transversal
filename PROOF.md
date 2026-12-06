@@ -1,16 +1,28 @@
 # Odd Cycle Transversal in subexponential parameterized time from 3-SAT
 
-Research manuscript, 6 December 2026. [The Lean result](OCT/Result.lean)
-proves the conditional first-halt bounds on a finite multitape model.
-See [the proof index](FORMALIZATION.md) for the formal premises and the
-differences between implementations. This work has not had peer review.
+Research manuscript, 6 December 2026. The [closed Lean theorems](OCT/Unconditional.lean)
+bound first-halt times on a finite multitape model. Sections 1–10 explain
+the reduction, with the [conditional bounds](OCT/Result.lean) distinguished
+from the unconditional result in §11. See [the proof index](FORMALIZATION.md)
+for the differences between implementations. This work has not had peer review.
 
 ## 1. Result
 
 Let $G$ be a finite undirected simple graph. Odd Cycle Transversal (OCT)
 asks for at most $k$ vertices whose removal leaves a bipartite graph.
 
-**Theorem.** Suppose there is a uniform deterministic algorithm for 3-SAT
+**Unconditional result.** Vertex OCT and Edge Bipartization each admit a
+fixed deterministic multitape search and decision algorithm running in
+
+$$
+(n+2)^{O(1)}\,2^{O(k(\log\log k)^{3/2}/(\log k)^{1/4})}
+$$
+
+for large $k$, on $n$-vertex graphs and binary budgets. In particular
+the exponent is $o(k)$. Section 11 supplies both algorithms required by
+the reduction. The sharper bound below is conditional.
+
+**Transfer theorem.** Suppose there is a uniform deterministic algorithm for 3-SAT
 on $N$ variables in time $2^{o(N)}|F|^{O(1)}$, where $|F|$ is the formula
 length. Then there is a uniform deterministic algorithm that finds an OCT of
 size at most $k$, or reports that none exists, in $2^{o(k)}|I|^{O(1)}$
@@ -592,3 +604,164 @@ not impose independence on deleted vertices, and choosing a canonical
 minimum cut need not preserve such a restriction. It proves an asymptotic
 reduction, with potentially enormous constants and intermediate matrices.
 Practical performance and priority are separate questions.
+
+## 11. Discharging the two algorithmic premises
+
+The parameters of the [transfer theorem](OCT/Result.lean) are a uniform
+cut-cover machine, a uniform SAT machine, and proved bounds. Here we
+derive them. Neither [closed theorem](OCT/Unconditional.lean) takes
+parameters. The machines and the polynomial degrees precede the input
+quantifiers.
+
+### 11.1. Deterministic cut covering
+
+We adapt [Koana and Kumabe, §§3–5](https://arxiv.org/html/2609.29141v1)
+using geometric evaluation over the rationals. All rank tests use integer
+matrices. Here $n$ is the order of the directed input and $S,T$ are the
+two disjoint terminal sets. Put $p=|S|+|T|$. A nonterminal is essential
+if some active subsets $A\subseteq S,B\subseteq T$ force it into every
+minimum $A$–$B$ cut. Endpoints may be cut.
+
+It suffices to list at most $2p^3$ vertices including every essential
+nonterminal. If a live nonterminal is missing from the list, bypass it.
+Join all its incoming neighbors to all its outgoing neighbors and
+isolate the bypassed vertex. For any deletion set avoiding that vertex,
+paths between other vertices are preserved by shortcutting or expanding
+walks. For each active pair some optimum avoided the vertex. All optimum
+values therefore survive. **Recompute** the list before the next bypass.
+Within $n$ bypasses there are at most $2p^3$ live nonterminals.
+Including the terminals gives at most $3p^3$ vertices, also for $p=0$.
+Some minimum cut for every active pair is supported there, by lifting
+from the final graph. See [EssentialBypass](OCT/EssentialBypass.lean).
+
+#### Folded matching matrices
+
+Use a support pattern with at most $N$ rows and at most $N$ columns,
+each separately indexed by distinct positions in $0,\ldots,N-1$.
+Each column is expanded to $t$ columns and each row to $\ell=t+2N$
+rows. Put $K=N(t+N)+1$ and $D=K+t-1$. Column $v$ gets an interval
+$I_v$ of $K$ consecutive indices starting at $vK$. Row $w$ gets
+$\ell$ consecutive indices starting at $NK+w\ell$. In allowed blocks
+the entry for row index $j$ and column offset $0\le a<t$ is
+
+$$ 2^{ja}\prod_{i\in I_v}(2^j-2^i). $$
+
+All other entries are zero. Any matchable family of columns has
+linearly independent expanded columns. To see this, a nontrivial
+dependence would give $s\ge1$ nonzero polynomials $g_v$ of degree at
+most $D$, each the corresponding column root-product times a polynomial
+of degree less than $t$. Their span has dimension $r\le s\le N$.
+
+For an independent basis $h_1,\ldots,h_r$ of this span, the polynomial
+$\det[h_i(2^a X)]_{0\le a<r,\,1\le i\le r}$ is nonzero, of degree
+at most $rD$. For nonvanishing, induct on $r$. At all sufficiently
+late geometric samples the first $r-1$ rows on the first $r-1$
+polynomials are independent by induction. If the determinant were
+identically zero, a nontrivial combination vanishing on one late
+window of $r$ samples would vanish on every subsequent sample. Indeed
+at each shift the last row is in the span of the first $r-1$.
+Infinitely many roots contradict independence.
+
+Whenever a nonzero member of the span vanishes on an entire interval
+of length $h\ge N$, the determinant vanishes at at least $h-N$
+distinct window starts there. The column intervals give
+$s(K-N)\le rD$, forcing $r=s$ since $D>s(t+N-1)$.
+In each of $s$ matched row intervals the sum of the incident $g_v$
+vanishes by the dependence. This sum is a nonempty combination of
+independent polynomials, hence nonzero. Now
+$s(K+\ell-2N)\le sD$, impossible since $K+\ell-2N=D+1$.
+See [Fold](OCT/Fold.lean). For an upper bound, if $h$ original rows
+cannot be covered by a matching, a cover by at most $h-1$ rows and
+columns bounds the expanded rank by $(h-1)\ell$.
+
+#### Detecting essential vertices
+
+In each direction use $U$ consisting of the $n$ originals and their
+$n$ sink-only copies, with $n$ extra source ports. The pattern of
+§4 has $h=2n$ rows and $N=3n$ columns. Each port leads to its
+original and copy. Inactive ports can be suppressed by adding their
+coordinate blocks to the row span. For an active port set $A$ and
+targets $X\subseteq U$, write $L(X,A)$ for the row span enlarged
+by the coordinate blocks of $X$ and all ports outside $A$. Let
+$r(X,A)$ be the rank of the folded matrix with those columns zeroed.
+Projection onto the other coordinates gives
+
+$$\dim L(X,A)=t(|X|+n-|A|)+r(X,A).$$
+
+Write $\Delta(L,C)=\dim(L+C)-\dim L$. Adding the coordinate
+block $C_y$ of $y\notin X$ gains $t+r(X+y,A)-r(X,A)$ dimensions.
+Here $X+y$ means $X\cup\{y\}$. If $X+y$ is linkable, the new
+cleared pattern has a matching covering the rows. The gain is at
+least $t-e$, where $e=h(\ell-t)=2hN$. If $X$ is linkable and
+$X+y$ has a blocker smaller than $|X+y|$, the gain is at most $e$.
+The [rank bound](OCT/FoldMatching.lean) uses nonreachable undeleted
+rows and their possible predecessors to obtain the needed small
+row/column cover. The full ambient space modulo $L(\varnothing,S)$
+has dimension at most $|S|t$, by diagonal matching.
+
+Take $t=16(n+1)(e+1)$. Use three such quotient spaces as tensor
+factors, forward from $S$, backward from $T$, and forward from $S$
+again. Vertex $v$ contributes the product of the coordinate blocks
+of its forward copy, backward copy and original. Define its private
+gain as the decrease in dimension of the sum of all vertex blocks
+when its block alone is removed. List precisely the vertices whose
+private gain exceeds $t^3/2$. The sum of the private gains is at most
+the dimension of the ambient quotient, bounded by $(pt)^3$.
+Indeed each private gain is at most that vertex's increment when
+adding the blocks one at a time. This proves the list bound.
+
+Suppose $v$ is an essential nonterminal witnessed by $A,B$. Fix a
+minimum cut $X$ for that pair. In either direction the originals in
+$X$ are linkable. So are $X$ together with the copy of $v$. Otherwise
+a blocker of size at most $|X|$ projects to a minimum cut of the original
+graph. A deleted copy would waste one unit. If the copy of $v$ survives,
+the projected cut can omit $v$, since reaching $v$ for the first time
+would also reach its copy. This contradicts essentiality. In contrast,
+for $w\notin X$, the copy of $w$ together with $X$ has a blocker of
+size $|X|$ in at least one direction. Otherwise $w$ would be reachable
+from both ends avoiding $X$. The [graph proof](OCT/Essential.lean)
+handles source and sink deletions explicitly.
+
+Project the three factors further, by $L(X,A)$ forward, by $L(X,B)$
+backward and by $L(X\setminus\{v\},A)$ forward. The image of $v$'s
+block has dimension at least $(t-e)^3$. Each other cut vertex vanishes
+in the third factor. Every other vertex loses all but at most $e$
+dimensions in one of the first two factors, so its image has dimension
+at most $et^2$. The original private gain of $v$ is therefore at least
+$(t-e)^3-net^2>t^3/2$. This proves retention without enumerating active
+pairs. [PrivateRank](OCT/PrivateRank.lean) implements the quotient
+calculation by ordinary ranks of explicit integer matrices.
+
+The number of entries and their bit lengths are polynomial in $n$.
+For an integer matrix $A$ the rank over the rationals is the degree
+of $\det(I-zA^\top A)$, by symmetry and equality of the two kernels.
+[TapeRank](OCT/TapeRank.lean) computes this with the polynomial-time
+determinant construction. [Cubic.exists_cover](OCT/Cubic.lean)
+combines all stages with a bounded bypass loop and the stack compiler.
+The resulting degree and dimensions can be very large.
+
+### 11.2. SAT and the unconditional rate
+
+[CSLib Frontier's native model counter](https://github.com/cslib-community/cslib-frontier/blob/225558fa01522cc77217ded9ca1f576067756409/CslibFrontier/Computability/Complexity/FineGrained/CountingNativeModelCount.lean)
+is imported as a Lean theorem at fixed width 3. Use the ordered CNF
+encoding, retaining repeated clauses and literal signs. All declared
+variables occur in the padded calls, hence the variable count is exactly
+$N$. The last digit of the counter output, least significant bit first,
+is true precisely for a positive count, with false as the default for
+an empty output. [SatCodec](OCT/SatCodec.lean) proves preservation of
+semantics and polynomial-time recoding. [NativeMachine](OCT/NativeMachine.lean)
+translates the native machine to the finite tape model. Including
+recoding and restarts gives polynomial slowdown. [SatBridge](OCT/SatBridge.lean)
+therefore supplies a SAT program with exponent
+
+$$O\!\left(N(\log\log(N+16))^2/\sqrt{\log(N+16)}\right).$$
+
+For this rate take a scheduled $i$ with
+$2^i=\Theta((\log m)^{1/4}/\sqrt{\log\log m})$ for large $m$.
+Then $b=\Theta(m\sqrt{\log\log m}/(\log m)^{1/4})$.
+Both $b\log(2m/b)$ and the SAT exponent on $2346m2^i$ variables
+are $O(m(\log\log m)^{3/2}/(\log m)^{1/4})$. The output and all
+restart overheads fit this rate. [InterpolationRate](OCT/InterpolationRate.lean)
+proves the estimate for the same schedule and [Unconditional](OCT/Unconditional.lean)
+instantiates both vertex and edge machine theorems. The sharper
+single-$\log\log k$ bound in §1 uses the stronger SAT premise.

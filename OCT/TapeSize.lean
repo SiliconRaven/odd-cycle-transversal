@@ -1,4 +1,5 @@
 import OCT.Theorem
+import OCT.InterpolationRate
 
 /-! Replace the input-length factor by a polynomial in the number of
 vertices, even when the binary budget is arbitrarily large. -/
@@ -41,16 +42,18 @@ private theorem extra_sublinear : Rates.Sublinear extra := by
 
 theorem absorb_size {d : ℕ} {f g : ℕ → ℝ} (hn : ∀ k, 0 ≤ g k)
     (hs : Tendsto (fun k : ℕ => g k / k) atTop (nhds 0))
-    (hq : f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate) :
+    (hq : f =O[atTop] Rates.satRate → g =O[atTop] Rates.octRate)
+    (hi : InterpolationRate.Rate f g) :
     ∃ (d' : ℕ) (g' : ℕ → ℝ), (∀ k, 0 ≤ g' k) ∧
       Tendsto (fun k : ℕ => g' k / k) atTop (nhds 0) ∧
       (f =O[atTop] Rates.satRate → g' =O[atTop] Rates.octRate) ∧
+      InterpolationRate.Rate f g' ∧
       ∀ n k : ℕ, (inputSize n k + 2 : ℝ)^d * (2 : ℝ)^g k ≤
         ((n : ℝ)+2)^d' * (2 : ℝ)^g' k := by
   let z := Premises.binary extra
   refine ⟨2*d, fun k => (d : ℝ) * z k + g k,
     fun k => add_nonneg (mul_nonneg (Nat.cast_nonneg _) (Premises.binary_nonneg _ _)) (hn k),
-    ?_, ?_, fun n k => ?_⟩
+    ?_, ?_, hi.step d, fun n k => ?_⟩
   · simpa only [add_div, zero_add] using
       (Premises.scaled_tendsto (Premises.binary_tendsto extra_sublinear) d).add hs
   · intro h
