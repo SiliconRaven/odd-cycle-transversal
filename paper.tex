@@ -1,11 +1,15 @@
 \documentclass[11pt,a4paper]{article}
 
 \usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
 \usepackage{microtype}
 \usepackage{booktabs}
 \usepackage{enumitem}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!45!black,urlcolor=blue!60!black]{hyperref}
 
 \theoremstyle{plain}
@@ -15,7 +19,6 @@
 \newtheorem{corollary}[theorem]{Corollary}
 
 \theoremstyle{definition}
-\newtheorem{definition}[theorem]{Definition}
 \newtheorem{premise}[theorem]{Premise}
 
 \theoremstyle{remark}
@@ -45,622 +48,357 @@
 \maketitle
 
 \begin{abstract}
-We prove that both \oct{} (OCT) and \eb{} on general finite undirected simple graphs admit uniform deterministic subexponential parameterized algorithms. Specifically, we construct fixed deterministic multitape Turing machines that decide and solve both problems (outputting a certified vertex deletion set and $2$-coloring, or an edge deletion set, whenever feasible) in worst-case time
+We prove that \oct{} (OCT) and \eb{} on general finite undirected simple graphs admit uniform deterministic subexponential parameterized algorithms. Specifically, fixed deterministic multitape Turing machines decide and solve both problems (outputting a certified deletion set and $2$-coloring when feasible) in worst-case time
 \[
     (n+2)^{O(1)}\,2^{O\!\left(k(\log\log k)^{3/2}/(\log k)^{1/4}\right)}
     \;=\; (n+2)^{O(1)}\,2^{o(k)}
 \]
-for $n$-vertex graphs and binary deletion budget $k$. This answers two of the three open problems posed in Section~13 of \emph{After ETH} (Kundu et al., 2026), while \ioct{} remains open.
+for $n$-vertex graphs and binary deletion budget $k$. This answers two of the three open problems posed in Section~13 of \emph{After ETH} (Kundu et al., 2026), leaving \ioct{} open.
 
-Our argument separates cleanly into two parts. First (Sections~\ref{sec:prelim}--\ref{sec:edge}), we establish a uniform \emph{transfer theorem}: given any deterministic polynomial-time directed cut-covering algorithm and any deterministic $2^{o(N)}|F|^{O(1)}$-time \sat{} decider, OCT and \eb{} are solvable in $(n+2)^{O(1)}2^{o(k)}$ time; quantitatively, a \sat{} exponent of $O(N\log\log N/\sqrt{\log N})$ yields a sharper OCT exponent of $O(k\log\log k/(\log k)^{1/4})$. To bypass both the $3^k$ coloring enumeration of standard iterative compression and the $O(k^3)$ vertex blowup of polynomial kernels, we pair a forward deterministic path matrix with sink-only vertex copies (at $z=1$) and a reverse transfer matrix $T(z)=(D-zA)^{-1}B$ in a formal variable $z$. Valuation-regular Gaussian elimination over the local ring $\cO_0\subset\Q(z)$ simultaneously retains \emph{every} $b$-subset of the \emph{same} canonical minimum separator $X$ inside a catalogue of size $d_b\le(9m/b)^{2b}$; frequency thresholding then covers all of $X$ using $2^{O(b\log(2m/b))}$ candidate regions of size $O(m^2/b)$, each reduced on the original graph to a \sat{} formula on $O(m^2/b)$ variables. Second (Section~\ref{sec:discharging}), we discharge both algorithmic premises: we give a self-contained deterministic polynomial-time cubic cut-covering construction adapting Koana and Kumabe via folded matching matrices and triple-tensor private-gain rank tests, and instantiate the \sat{} decider from the formalized fixed-width counting theorem of CSLib Frontier (with exponent $O(N(\log\log N)^2/\sqrt{\log N})$). Both the unconditional machine-step bounds and the sharper conditional transfer theorem are formalized in Lean~4 using only Lean's three standard axioms.
+Our core contribution is a uniform \emph{transfer theorem}: given deterministic polynomial-time directed cut covering and any deterministic $2^{o(N)}|F|^{O(1)}$-time \sat{} decider, both problems run in $(n+2)^{O(1)}2^{o(k)}$ time (and a \sat{} exponent of $O(N\log\log N/\sqrt{\log N})$ improves the OCT exponent to $O(k\log\log k/(\log k)^{1/4})$). To bypass both the $3^k$ coloring enumeration of iterative compression and the $O(k^3)$ vertex blowup of polynomial kernels, we pair a forward path matrix with sink-only vertex copies (at $z=1$) and a reverse transfer matrix $T(z)=(D-zA)^{-1}B$ in a formal variable $z$. Valuation-regular Gaussian elimination over the local ring $\cO_0\subset\Q(z)$ simultaneously retains \emph{every} $b$-subset of the \emph{same} canonical minimum separator $X$; frequency thresholding then covers all of $X$ using $2^{O(b\log(2m/b))}$ regions of size $O(m^2/b)$, each encoded on the original graph as a \sat{} instance on $O(m^2/b)$ variables. Discharging cut covering via folded matching matrices (adapting Koana and Kumabe) and \sat{} via CSLib Frontier's formalized width-$3$ model counter yields the unconditional bound. All machine-step theorems are formalized in Lean~4 using only standard axioms.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
 
-Given a finite undirected simple graph $G=(V,E)$ and a budget $k\in\N$, \oct{} (OCT) asks for a vertex set $D\subseteq V$ of size $|D|\le k$ such that $G-D$ is bipartite. Its edge-deletion counterpart, \eb{}, asks for an edge set $D\subseteq E$ of size $|D|\le k$ such that $(V,E\setminus D)$ is bipartite. Both are foundational problems in parameterized complexity: Reed, Smith, and Vetta~\cite{RSV04} gave the first fixed-parameter tractable algorithm via iterative compression in $O(3^k knm)$ time, and Kratsch and Wahlstr\"om~\cite{KW14} obtained a randomized polynomial kernel (and $O(k^3)$-vertex cut-covering sets) via matroid representations, which Koana and Kumabe~\cite{KK26} recently derandomized.
+Given a finite undirected simple graph $G=(V,E)$ and a budget $k\in\N$, \oct{} (OCT) asks for at most $k$ vertices whose deletion leaves a bipartite graph; \eb{} asks for at most $k$ edges whose deletion leaves a bipartite graph. Reed, Smith, and Vetta~\cite{RSV04} proved that OCT is fixed-parameter tractable via iterative compression in $O(3^k knm)$ time, and Kratsch and Wahlstr\"om~\cite{KW14} obtained a randomized polynomial kernel via matroid representations and $O(k^3)$-vertex cut-covering sets, which Koana and Kumabe~\cite{KK26} recently derandomized.
 
-Under the Exponential Time Hypothesis (ETH), neither OCT nor \eb{} admits a $2^{o(k)}n^{O(1)}$-time algorithm on general graphs. Following recent developments giving deterministic subexponential-time fixed-width CNF counting algorithms~\cite{OpenAI26,Anthropic26,CSLib26}, Kundu, Panolan, Saurabh, Xue, and Zehavi~\cite{KPSXZ26} initiated the systematic study of \emph{reverse reductions} from subexponential \sat{} to subexponential parameterized graph algorithms. In Section~13 of~\cite{KPSXZ26}, they posed the following open question:
+Under the Exponential Time Hypothesis (ETH), neither problem admits a $2^{o(k)}n^{O(1)}$-time algorithm on general graphs. Following recent deterministic subexponential-time fixed-width CNF counting algorithms~\cite{OpenAI26,Anthropic26,CSLib26}, Kundu, Panolan, Saurabh, Xue, and Zehavi~\cite{KPSXZ26} developed a framework of reverse reductions from subexponential \sat{} to subexponential parameterized algorithms, and posed in Section~13:
 \begin{quote}
-\emph{For \oct{}, \ioct{}, and \eb{}, the task is to make a general graph bipartite by deleting at most $k$ vertices, at most $k$ pairwise nonadjacent vertices, or at most $k$ edges, respectively. Which of these problems admit a $2^{o(k)}|I|^{O(1)}$-time algorithm?}
+\emph{For \oct{}, \ioct{}, and \eb{}, which of these problems admit a $2^{o(k)}|I|^{O(1)}$-time algorithm?}
 \end{quote}
-We answer this question affirmatively for \oct{} and \eb{}.
+We resolve \oct{} and \eb{} affirmatively.
 
 \subsection{Main Results}
 
-Throughout, $n=|V(G)|$, $|I|$ denotes the bit length of the graph instance (with $k$ given in binary), and $|F|$ denotes the encoding length of a 3-CNF formula $F$.
+Throughout, $n=|V(G)|$, $|I|$ is the bit length of the graph instance (with $k$ in binary), and $|F|$ is the encoding length of a 3-CNF formula $F$.
 
 \begin{theorem}[Unconditional Subexponential Algorithms]
 \label{thm:unconditional}
-There exist fixed deterministic multitape Turing machines solving \oct{} and \eb{} on every finite undirected simple graph $G$ ($n=|V(G)|$) and binary budget $k\in\N$---halting with the correct decision bit and emitting a certified vertex deletion set and $2$-coloring (or edge deletion set) in affirmative instances---in worst-case first-halt time
-\[
-    (n+2)^d\,2^{g(k)},
-\]
-for a fixed constant $d\in\N$ and a nonnegative function $g:\N\to\R_{\ge 0}$ satisfying $g(k)/k\to 0$ and
+There exist fixed deterministic multitape Turing machines solving \oct{} and \eb{} on every $n$-vertex simple graph $G$ and binary budget $k\in\N$---halting with the correct decision bit and emitting a certified solution when feasible---in worst-case first-halt time $(n+2)^d 2^{g(k)}$, for a constant $d\in\N$ and a nonnegative function $g$ satisfying $g(k)/k\to 0$ and
 \[
     g(k) \;=\; O\!\left(\frac{k(\log\log k)^{3/2}}{(\log k)^{1/4}}\right)
 \]
-for all sufficiently large $k$.
+for sufficiently large $k$.
 \end{theorem}
 
-Theorem~\ref{thm:unconditional} is obtained by discharging the two algorithmic premises of the following general transfer theorem, which also yields a sharper bound whenever a stronger \sat{} exponent is available.
+Theorem~\ref{thm:unconditional} follows by discharging the two algorithmic components in the following uniform transfer theorem, which also gives a tighter bound under a stronger \sat{} exponent.
 
 \begin{theorem}[Uniform Transfer Theorem]
 \label{thm:main}
 Assume a uniform deterministic polynomial-time directed cut-covering algorithm (Theorem~\ref{thm:cut-cover}) and a uniform deterministic decision algorithm for \sat{} on $N$ variables running in time $2^{f(N)}|F|^{O(1)}$ with $f(N)\ge 0$.
-\begin{enumerate}[label=(\roman*)]
-    \item \textbf{Qualitative bound.} If $f(N)=o(N)$, then there exist fixed deterministic multitape Turing machines solving \oct{} and \eb{} in time $(n+2)^d 2^{g(k)}$ with $g(k)=o(k)$.
-    \item \textbf{Quantitative bounds.} Using the \emph{same} uniform machines:
-    \begin{itemize}
-        \item if $f(N)=O\!\left(N(\log\log N)^2/\sqrt{\log N}\right)$, then $g(k)=O\!\left(k(\log\log k)^{3/2}/(\log k)^{1/4}\right)$;
-        \item if $f(N)=O\!\left(N\log\log N/\sqrt{\log N}\right)$, then $g(k)=O\!\left(k\log\log k/(\log k)^{1/4}\right)$.
+\begin{enumerate}[label=(\roman*),nosep]
+    \item If $f(N)=o(N)$, then fixed deterministic multitape machines solve \oct{} and \eb{} in time $(n+2)^d 2^{g(k)}$ with $g(k)=o(k)$.
+    \item Using the \emph{same} uniform machines:
+    \begin{itemize}[leftmargin=1.5em,nosep]
+        \item $f(N)=O(N(\log\log N)^2/\sqrt{\log N})$ yields $g(k)=O(k(\log\log k)^{3/2}/(\log k)^{1/4})$;
+        \item $f(N)=O(N\log\log N/\sqrt{\log N})$ yields $g(k)=O(k\log\log k/(\log k)^{1/4})$.
     \end{itemize}
 \end{enumerate}
 \end{theorem}
 
-No counting oracle is needed by the transfer reduction itself; when instantiating from a counting algorithm, testing whether the count is positive suffices. Moreover, the machines in Theorem~\ref{thm:main} are completely uniform: a single transition table works for every $f(N)=o(N)$ without knowing $f$, its convergence rate, or assuming that $f$ is monotone or computable.
-
-At the core of Theorem~\ref{thm:main} is a deterministic compression reduction trading off the number of \sat{} calls against their variable count via a block parameter $b$.
+Neither monotonicity nor computability of $f$ is required, and no counting oracle is used. The engine behind Theorem~\ref{thm:main} is the following compression tradeoff.
 
 \begin{proposition}[Compression Tradeoff]
 \label{prop:compression}
-Assume Theorem~\ref{thm:cut-cover}. Given a graph $G$, an OCT $W\subseteq V(G)$ of size $m=k+1$, and an integer $1\le b\le m$, one can deterministically construct at most $2^{O(b\log(2m/b))}$ instances of \sat{}, each with $O(m^2/b)$ variables and length polynomial in $|I|$, such that $G$ admits an OCT of size at most $k$ if and only if at least one of these formulas is satisfiable (and any satisfying assignment yields an explicit OCT of size at most $k$). The deterministic work excluding \sat{} queries is at most
-\[
-    2^{O(\log^2(m+2) + b\log(2m/b))}\,|I|^{O(1)}
-\]
-bit operations.
+Assume Theorem~\ref{thm:cut-cover}. Given a graph $G$, an OCT $W$ of size $m=k+1$, and an integer $1\le b\le m$, one can deterministically construct at most $2^{O(b\log(2m/b))}$ instances of \sat{}, each on $O(m^2/b)$ variables and of length $\poly(|I|)$, such that $G$ has an OCT of size $\le k$ iff at least one formula is satisfiable (and any satisfying assignment recovers a solution). The non-SAT work is at most $2^{O(\log^2(m+2)+b\log(2m/b))}|I|^{O(1)}$ bit operations.
 \end{proposition}
 
 \begin{table}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\renewcommand{\arraystretch}{1.35}
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.3}
 \begin{tabular}{@{}llll@{}}
 \toprule
 Result & \sat{} exponent ($N$ vars) & OCT \& Edge Bip.\ exponent & Scale of $b$ \\
 \midrule
-Unconditional (\S\ref{sec:discharging}) & $O(N(\log\log N)^2/\sqrt{\log N})$ & $O(k(\log\log k)^{3/2}/(\log k)^{1/4})$ & $\Theta(m\sqrt{\log\log m}/(\log m)^{1/4})$ \\
-Conditional (Thm.~\ref{thm:main}) & $o(N)$ & $o(k)$ & Adaptive $\lceil m/2^i\rceil$ \\
-Conditional (Thm.~\ref{thm:main}) & $O(N\log\log N/\sqrt{\log N})$ & $O(k\log\log k/(\log k)^{1/4})$ & $\Theta(m/(\log m)^{1/4})$ \\
+Uncond.\ (Thm.~\ref{thm:unconditional}) & $O(N(\log\log N)^2/\sqrt{\log N})$ & $O(k(\log\log k)^{3/2}/(\log k)^{1/4})$ & $\Theta(m\sqrt{\log\log m}/(\log m)^{1/4})$ \\
+Cond.\ (Thm.~\ref{thm:main}) & $o(N)$ & $o(k)$ & Adaptive $\lceil m/2^i\rceil$ \\
+Cond.\ (Thm.~\ref{thm:main}) & $O(N\log\log N/\sqrt{\log N})$ & $O(k\log\log k/(\log k)^{1/4})$ & $\Theta(m/(\log m)^{1/4})$ \\
 \bottomrule
 \end{tabular}
-\caption{Summary of the unconditional and conditional time exponents $g(k)$ in the bound $(n+2)^{O(1)}2^{g(k)}$ for \oct{} and \eb{}.}
+\caption{Exponents $g(k)$ in the worst-case bound $(n+2)^{O(1)}2^{g(k)}$ for \oct{} and \eb{}.}
 \label{tab:summary}
 \end{table}
 
-\subsection{Technical Overview: Why We Can Avoid Enumerating Colorings}
-\label{sec:overview}
+\subsection{Overview of the Reduction}
 
-Two natural attempts to obtain a $2^{o(k)}$ algorithm for OCT from $2^{o(N)}$ \sat{} fail immediately:
-\begin{itemize}[leftmargin=1.5em]
-    \item Encoding an $O(k^3)$-vertex polynomial kernel (from~\cite{KW14,KK26}) directly into \sat{} produces $N=O(k^3)$ variables, which only gives $2^{o(k^3)}$ rather than $2^{o(k)}$.
-    \item Running standard iterative compression from an OCT $W$ of size $m=k+1$ requires guessing the retained subset $K\subseteq W$ together with its $2$-coloring $c:K\to\{0,1\}$, which already costs $3^{k+1}$ guesses.
-\end{itemize}
-To reach $2^{o(k)}$, we must reduce the set of \emph{candidate deleted vertices} inside $H=G-W$ from $O(m^3)$ down to $O(m^2/b)$ (with $b\to\infty$) \emph{without ever guessing $K$ or $c$}. Crucially, merely keeping some minimum cut separately for each vertex does not suffice: the final \sat{} instance must see an \emph{entire} valid separator inside one region of size $O(m^2/b)$. Our reduction achieves this in five steps:
+Naive combinations fail: encoding an $O(k^3)$-vertex kernel into $2^{o(N)}$ \sat{} gives only $2^{o(k^3)}$, while guessing the retained coloring of an OCT $W$ of size $m=k+1$ costs $3^m$. Figure~\ref{fig:pipeline} summarizes how we compress candidate deletions from $O(m^3)$ down to $O(m^2/b)$ without enumerating colorings of $W$.
 
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Deletable-port cut formulation and $O(m^3)$ torso (Section~\ref{sec:compression}).}
-    Fix a proper $2$-coloring $h$ of $H=G-W$. Retaining $K\subseteq W$ ($r=|K|$) with proper coloring $c$ imposes two types of flip demands ($f=1$ vs.\ $f=0$) on $H$-neighbors of $K$. We encode all $2m$ potential flip-$1$ demands as source ports and all $2m$ potential flip-$0$ demands as sink ports, and \emph{allow ports themselves to be deleted} at unit cost. In a yes-instance, choosing a successful $(K,c)$ with \emph{minimal} $r$ guarantees that the minimum $P$--$Q$ cut has size \emph{exactly} $r-1$ and that \emph{every} minimum $P$--$Q$ cut is strictly interior. One call to deterministic cut covering on the full port universes shrinks the network to a directed torso on $O(m^3)$ vertices while preserving all active minimum cut values and interiority.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=5mm and 5.5mm,
+    box/.style={draw=black!75, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4.5pt, fill=blue!3},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+]
+\node[box] (n1) {OCT $W$ ($|W|=m$)\\deletable-port net $\mathcal{N}$};
+\node[box, right=of n1] (n2) {Cut-covering torso\\$\mathcal{T}$ on $O(m^3)$ verts};
+\node[box, right=of n2] (n3) {Path matrices\\$T_{\mathrm{fwd}}(1),\,T_{\mathrm{rev}}(z)$};
+\node[box, below=of n3] (n4) {$\cO_0$-regular elimination\\catalogue $\cF_b$ ($\le d_b$ sets)};
+\node[box, left=of n4] (n5) {Frequency cover\\regions $J$ ($|J|=O(m^2/b)$)};
+\node[box, left=of n5] (n6) {Original-graph \sat{}\\$O(m^2/b)$ vars, $T=W\cup J$};
 
-    \item \textbf{Canonical separator and extra paths (Section~\ref{sec:canonical}).}
-    Among all minimum $P$--$Q$ separators in the torso, let $X$ minimize the number of vertices reachable from $P$ after deleting $X$, and let $R$ be its reachable interior. In a forward auxiliary graph that equips each interior vertex $v\in U$ with a sink-only copy $v^*$ having the same predecessors as $v$, minimality of $R$ forces $X\cup\{x^*\}$ to be linkable from $P$ for every $x\in X$ (Lemma~\ref{lem:extra-path}), whereas $X\cup\{v^*\}$ is \emph{not} linkable for any $v\in U\setminus(R\cup X)$.
+\draw[arr] (n1) -- node[above, font=\scriptsize]{\S\ref{sec:network}} (n2);
+\draw[arr] (n2) -- node[above, font=\scriptsize]{\S\ref{sec:algebra}} (n3);
+\draw[arr] (n3) -- node[right, font=\scriptsize]{all $Y\subseteq X$} (n4);
+\draw[arr] (n4) -- node[above, font=\scriptsize]{\S\ref{sec:cover-sat}} (n5);
+\draw[arr] (n5) -- node[above, font=\scriptsize]{$2^{O(b\log(2m/b))}$} (n6);
+\end{tikzpicture}
+\caption{Pipeline of one compression step (Proposition~\ref{prop:compression}). The crucial invariant is that $\cF_b$ preserves \emph{all} $b$-subsets of the \emph{same} canonical minimum separator $X$ simultaneously.}
+\label{fig:pipeline}
+\end{figure}
 
-    \item \textbf{Two deterministic path matrices and subset separation (Sections~\ref{sec:matrices}--\ref{sec:selection}).}
-    Using deterministic quasipolynomial-time bipartite matching isolation~\cite{FGT16,GLMP+25}, we assign integer arc weights of $L^{O(\log L)}$ bits (where $L=O(m^3)$) so that transfer matrix minors characterize vertex-disjoint linkages. We build:
-    \begin{itemize}
-        \item a forward row $a_v\in\Q^{2m}$ for the \emph{copy} $v^*$ at $z=1$, and
-        \item a reverse row $b_v\in\Q(z)^{2m}$ for the \emph{original} $v$ in $T_{\mathrm{rev}}(z)=(D-zA)^{-1}B$.
-    \end{itemize}
-    For \emph{any} subset $Y\subseteq X$, there exist witness vectors $p\in\Q^{2m}$ and $q\in\Q(z)^{2m}$ such that $u_v=(a_vp)(b_vq)$ has order $\nu(u_v)=0$ at $z=0$ for $v\in Y$ and $\nu(u_v)>0$ for all $v\in U\setminus Y$ (Lemma~\ref{lem:separation}). Even though $q$ may have arbitrary poles at $z=0$:
-    \begin{itemize}
-        \item on $U\setminus(R\cup X)$, the first factor satisfies $a_vp=0$ \emph{identically}, annihilating every pole of $b_vq$;
-        \item on $R$, no active reverse port or vertex of $U\setminus(R\cup X)$ has an arc into $R$, so the reverse system restricts to $(D_{RR}-zA_{RR})y_R=zA_{RX}y_X$, whose inverse is regular at $z=0$ and forces $\nu(b_vq)\ge 1$.
-    \end{itemize}
+In a yes-instance, minimizing the number $r$ of retained vertices of $W$ makes every minimum active port cut strictly interior of size $r-1$ (\S\ref{sec:network}). On the $O(m^3)$-vertex cut-covering torso, choosing the minimum cut $X$ with smallest source-reachable side $R$ yields an \emph{extra path} to a sink-only copy $x^*$ for every $x\in X$, but not for $v\notin R\cup X$. Pairing the forward copy rows at $z=1$ with reverse transfer rows in a formal variable $z$ separates every $Y\subseteq X$ by vanishing order at $z=0$---even though the reverse witness vector may have poles (\S\ref{sec:algebra}). Pivoting on minimum valuation keeps all $b$-subsets of $X$ in a list of size $d_b\le(9m/b)^{2b}$, which a frequency threshold expands into $2^{O(b\log(2m/b))}$ candidate deletion regions of size $O(m^2/b)$ verified by \sat{} on the original graph (\S\ref{sec:cover-sat}).
 
-    \item \textbf{Valuation-regular column selection and frequency covering (Sections~\ref{sec:selection}--\ref{sec:covering}).}
-    Representing each $j$-subset $J\subseteq U$ by the coefficient vector $C_J$ of $\prod_{v\in J}(a_vp)(b_vq)$ in formal variables $p,q$ gives dimension $d_j=\binom{2m+j-1}{j}^2\le(9m/j)^{2j}$. Gaussian elimination pivoting on entries of \emph{smallest order at $z=0$} keeps at most $d_j$ columns so that every discarded column is an $\cO_0$-linear combination of kept columns (Lemma~\ref{lem:selection}). Evaluating at $(p,q)$ shows that \emph{every} $j$-subset $Y\subseteq X$ must survive simultaneously for the \emph{same} $X$. Iterating up to level $b$ produces a catalogue $\cF_b$ of size $\le d_b$ containing all $b$-subsets of $X$.
-    For each subset $J$ of a member of $\cF_b$, we output the high-frequency region $C(J)=\{v\in U: B\,w(J\cup\{v\})\ge w(J)\}$ with $B=\lceil 100m^2/b^2\rceil$. Each region has size $\le Bb=O(m^2/b)$, and starting from $J=\varnothing$ and greedily adding missed vertices of $X$ shrinks $w(J)$ by a factor $>B$ per step; since $d_b<B^b$, fewer than $b$ steps suffice to cover all of $X$ (Theorem~\ref{thm:covering}).
-
-    \item \textbf{Original-graph 3-SAT encoding, uniform scheduling, and discharging premises (Sections~\ref{sec:sat}--\ref{sec:discharging}).}
-    For each region $J$, we work on the \emph{original} prefix graph and restrict deletions to $T=W\cup J$. Every connected component of $G-T$ is bipartite with known base coloring $h$ and needs no variables of its own: pairwise compatibility clauses on incident vertices of $T$ are necessary and sufficient. Together with a linear-size width-$3$ cardinality counter, this yields a \sat{} formula on $O(|T|)=O(m^2/b)$ variables. An adaptive timeout-and-restart loop over dyadic $b_i=\lceil m/2^i\rceil$ yields one uniform machine achieving all bounds in Theorem~\ref{thm:main}. Finally, Section~\ref{sec:discharging} supplies both the deterministic polynomial-time cubic cut-cover machine (adapting~\cite{KK26}) and the subexponential \sat{} machine (via~\cite{CSLib26}), proving Theorem~\ref{thm:unconditional}.
-\end{enumerate}
-
-\section{Preliminaries and Interface to External Components}
+\section{Preliminaries}
 \label{sec:prelim}
 
-\paragraph{Graphs and bipartization.}
-All graphs $G=(V,E)$ are finite, undirected, and simple unless explicitly described as directed networks. A graph $H$ is \emph{bipartite} if it admits a proper $2$-coloring $h:V(H)\to\{0,1\}$ with $h(u)\neq h(v)$ for every edge $uv\in E(H)$. For $D\subseteq V(G)$, $G-D$ denotes the induced subgraph $G[V(G)\setminus D]$. An \emph{odd cycle transversal} (OCT) of $G$ is a set $D\subseteq V(G)$ such that $G-D$ is bipartite.
+All graphs $G=(V,E)$ are finite, undirected, and simple unless called directed networks. For $D\subseteq V$, $G-D$ denotes $G[V\setminus D]$.
 
 \paragraph{Directed cuts and Menger's theorem.}
-Let $\vec{G}=(V,A)$ be a directed graph and let $P,Q\subseteq V$ be disjoint vertex sets. A set $X\subseteq V$ is a \emph{$P$--$Q$ cut} (or \emph{separator}) if $\vec{G}-X$ contains no directed path from $P\setminus X$ to $Q\setminus X$; crucially, \emph{vertices of $P$ and $Q$ are allowed to belong to $X$} at unit cost per vertex. A set of targets $Y\subseteq V$ disjoint from $P$ is \emph{linkable from $P$} if there exist $|Y|$ vertex-disjoint directed paths in $\vec{G}$ starting at distinct vertices of $P$ and ending at the vertices of $Y$. By the vertex form of Menger's theorem with unit capacity on endpoints, the maximum number of vertex-disjoint directed paths from $P$ to $Q$ equals the minimum size of a $P$--$Q$ cut.
+In a directed graph $\vec{G}=(V,A)$ with disjoint $P,Q\subseteq V$, a set $X\subseteq V$ is a \emph{$P$--$Q$ cut} if $\vec{G}-X$ has no directed path from $P\setminus X$ to $Q\setminus X$; \emph{terminals in $P\cup Q$ may be deleted} at unit cost. A target set $Y\subseteq V\setminus P$ is \emph{linkable from $P$} if $|Y|$ vertex-disjoint paths run from distinct vertices of $P$ to $Y$. By vertex Menger's theorem (with unit capacity on endpoints), the maximum number of vertex-disjoint $P$--$Q$ paths equals the minimum $P$--$Q$ cut size.
 
 \paragraph{Valuation at zero.}
-For a rational function $u\in\Q(z)$, let $\nu(u)\in\Z\cup\{+\infty\}$ denote its order of vanishing at $z=0$, with $\nu(0)=+\infty$. Thus $\nu(uv)=\nu(u)+\nu(v)$ and $\nu(u+v)\ge\min(\nu(u),\nu(v))$, with equality whenever $\nu(u)\neq\nu(v)$. We say that $u$ is \emph{regular at zero} if $\nu(u)\ge 0$, and denote by $\cO_0=\{u\in\Q(z):\nu(u)\ge 0\}$ the corresponding local valuation ring. Units of $\cO_0$ are precisely those $u\in\Q(z)$ with $\nu(u)=0$.
+For $u\in\Q(z)$, let $\nu(u)\in\Z\cup\{+\infty\}$ be its vanishing order at $z=0$ ($\nu(0)=+\infty$). Then $\nu(uv)=\nu(u)+\nu(v)$ and $\nu(u+v)\ge\min(\nu(u),\nu(v))$, with equality if $\nu(u)\neq\nu(v)$. Let $\cO_0=\{u\in\Q(z):\nu(u)\ge 0\}$ be the ring of rational functions regular at zero; its units are the elements with $\nu(u)=0$.
 
-\paragraph{Interfaces for the transfer theorem.}
-Sections~\ref{sec:compression}--\ref{sec:edge} treat the following two algorithmic components abstractly; Section~\ref{sec:discharging} then constructs both to prove Theorem~\ref{thm:unconditional}.
+\paragraph{External component interfaces.}
+Sections~\ref{sec:network}--\ref{sec:uniformity} use the following two interfaces, both discharged in Section~\ref{sec:uniformity} and Appendix~\ref{app:cut-cover}.
 
-\begin{theorem}[Deterministic Cut-Covering Theorem {\cite[Theorem~1.2]{KK26}}; proved in Section~\ref{sec:cut-cover}]
+\begin{theorem}[Deterministic Cubic Cut Covering {\cite[Theorem~1.2]{KK26}}; proved in Appendix~\ref{app:cut-cover}]
 \label{thm:cut-cover}
-There exists a deterministic polynomial-time algorithm that, given a loopless directed graph $\vec{G}=(V,A)$ and disjoint terminal sets $S,T\subseteq V$, outputs a set $Z\subseteq V$ of size $|Z|=O((|S|+|T|)^3)$ (specifically $|Z|\le 3(|S|+|T|)^3$) containing $S\cup T$ such that, for every $A'\subseteq S$ and $B'\subseteq T$, $Z$ contains a minimum $A'$--$B'$ cut in $\vec{G}$ (allowing deletion of terminals).
+There is a deterministic polynomial-time algorithm that, given a loopless directed graph $\vec{G}=(V,A)$ and disjoint terminal sets $S,T\subseteq V$, outputs $Z\subseteq V$ with $S\cup T\subseteq Z$ and $|Z|\le 3(|S|+|T|)^3$ such that $Z$ contains a minimum $A'$--$B'$ cut (allowing terminal deletions) for every $A'\subseteq S$ and $B'\subseteq T$.
 \end{theorem}
 
-\begin{premise}[Subexponential Deterministic \sat{}]
+\begin{premise}[Deterministic \sat{}]
 \label{prem:sat}
-There exist a uniform deterministic decision algorithm $\mathcal{A}_{\mathrm{SAT}}$, a constant $e\in\N$, and a function $f:\N\to\R_{\ge 0}$ such that on every 3-CNF formula $F$ over $N$ variables in which every variable occurs, $\mathcal{A}_{\mathrm{SAT}}$ decides satisfiability of $F$ in at most $(|F|+2)^e 2^{f(N)}$ bit operations (or multitape transitions).
+There exist a uniform deterministic decision machine $\mathcal{A}_{\mathrm{SAT}}$, a constant $e\in\N$, and $f:\N\to\R_{\ge 0}$ deciding any 3-CNF formula $F$ on $N$ variables (every variable occurring) in at most $(|F|+2)^e 2^{f(N)}$ steps.
 \end{premise}
 
-\section{Iterative Compression, Deletable Ports, and Torsos}
-\label{sec:compression}
+\section{Compression Network, Torso, and Canonical Separator}
+\label{sec:network}
 
-To solve OCT on $(G,k)$, first handle trivial cases: if $k\ge |V(G)|$, return $V(G)$; if $k=0$, test bipartiteness directly in polynomial time. Otherwise, add vertices of $G$ one by one, maintaining an OCT of size at most $k$ on each prefix. Upon adding the next vertex, place it into the current deletion set. If the resulting set has size $k+1$, call it $W$ and invoke the compression problem below on the current prefix. If compression fails on any prefix, then the full graph has no OCT of size at most $k$, since any solution restricts to every induced subgraph.
+To solve OCT on $(G,k)$, return $V(G)$ if $k\ge n$, and test bipartiteness if $k=0$. Otherwise add vertices one at a time, adding each new vertex to the current OCT; whenever its size reaches $m=k+1$, call it $W$ and solve the compression step on the current prefix (failure implies failure on the full graph). Fix a proper $2$-coloring $h:V(H)\to\{0,1\}$ of $H=G-W$.
 
-From now on, let $G$ denote the current prefix graph, $W$ an OCT of size $m=k+1$, $H=G-W$, and $h:V(H)\to\{0,1\}$ a fixed proper $2$-coloring of $H$.
+\paragraph{Deletable-port network.}
+Form a loopless directed network $\mathcal{N}$ on $V(H)\cup S\cup T$, where $S=\{s_{w,i}:w\in W, i\in\{0,1\}\}$ and $T=\{t_{w,i}:w\in W, i\in\{0,1\}\}$ are disjoint port universes ($|S|=|T|=2m$). Replace each edge of $H$ by both arcs, add $s_{w,i}\to v$ and $v\to t_{w,i}$ whenever $v\in N_H(w)$ and $h(v)=i$.
 
-\paragraph{The deletable-port network.}
-Construct a loopless directed network $\mathcal{N}$ with vertex set $V(H)\cup S\cup T$, where
+For a retained set $K\subseteq W$ ($r=|K|$) with a proper $2$-coloring $c$ of $G[K]$, deleting $W\setminus K$ leaves interior budget $k-(m-r)=r-1$ (hence $r\ge 1$). Define the active ports
 \[
-    S = \{s_{w,i} : w\in W,\; i\in\{0,1\}\},\qquad
-    T = \{t_{w,i} : w\in W,\; i\in\{0,1\}\}
+    P(K,c)=\{s_{w,c(w)}:w\in K\},\qquad Q(K,c)=\{t_{w,1-c(w)}:w\in K\}.
 \]
-are disjoint universes of $2m$ source ports and $2m$ sink ports. Its arcs are:
-\begin{itemize}[leftmargin=1.5em]
-    \item both arcs $u\to v$ and $v\to u$ for every edge $uv\in E(H)$;
-    \item an arc $s_{w,i}\to v$ for each $w\in W$, $i\in\{0,1\}$, and $v\in N_H(w)$ with $h(v)=i$;
-    \item an arc $v\to t_{w,i}$ for each $w\in W$, $i\in\{0,1\}$, and $v\in N_H(w)$ with $h(v)=i$.
-\end{itemize}
-In particular, source ports have in-degree $0$, sink ports have out-degree $0$, and there are no direct arcs between $S$ and $T$.
-
-Suppose we retain a subset $K\subseteq W$ with a proper $2$-coloring $c:K\to\{0,1\}$ of $G[K]$, and write $r=|K|$. Deleting $W\setminus K$ uses $m-r$ deletions and leaves interior budget $k-(m-r)=r-1$ (hence $r\ge 1$). Define the active port sets
-\[
-    P(K,c) = \{s_{w,c(w)} : w\in K\}\subseteq S,\qquad
-    Q(K,c) = \{t_{w,1-c(w)} : w\in K\}\subseteq T.
-\]
-On any surviving connected component $C$ of $H-X$ ($X\subseteq V(H)$), every proper $2$-coloring has the form $v\mapsto h(v)\oplus f_C$ for a constant flip bit $f_C\in\{0,1\}$. A neighbor $v\in N_H(w)\setminus X$ of $w\in K$ satisfies $h(v)\oplus f_C \neq c(w)$ if and only if:
-\begin{itemize}[leftmargin=1.5em]
-    \item $f_C=1$ whenever $h(v)=c(w)$ (i.e., $s_{w,c(w)}\to v$ is an arc from $P(K,c)$);
-    \item $f_C=0$ whenever $h(v)=1-c(w)$ (i.e., $v\to t_{w,1-c(w)}$ is an arc to $Q(K,c)$).
-\end{itemize}
-Because $H$ is bidirected, a surviving component can be colored consistently with $(K,c)$ if and only if it contains no path from $P(K,c)$ to $Q(K,c)$. Thus an interior set $X\subseteq V(H)$ yields an OCT $(W\setminus K)\cup X$ of size $\le k$ if and only if $|X|\le r-1$ and $X$ is a $P(K,c)$--$Q(K,c)$ cut in $\mathcal{N}$.
+Any proper $2$-coloring of a surviving component $C$ of $H-X$ has the form $h(\cdot)\oplus f_C$ for a constant $f_C\in\{0,1\}$. Active sources demand $f_C=1$ on their $H$-neighbors and active sinks demand $f_C=0$, so an interior set $X\subseteq V(H)$ completes $(K,c)$ iff $|X|\le r-1$ and $X$ separates $P(K,c)$ from $Q(K,c)$ in $\mathcal{N}$.
 
 \begin{lemma}[Deletable Ports and Interior Minimum Cuts]
 \label{lem:deletable-ports}
-The prefix graph $G$ admits an OCT of size at most $k$ if and only if there exist a nonempty subset $K\subseteq W$, a proper $2$-coloring $c$ of $G[K]$, and a $P(K,c)$--$Q(K,c)$ cut $X$ in $\mathcal{N}$ (allowing deletion of ports) with $|X|\le |K|-1$.
-
-Moreover, in a yes-instance, let $(K,c)$ be a valid pair minimizing $r=|K|$. Then:
-\begin{enumerate}[label=(\alph*)]
+The prefix $G$ has an OCT of size $\le k$ iff some nonempty $K\subseteq W$ with proper $2$-coloring $c$ of $G[K]$ admits a $P(K,c)$--$Q(K,c)$ cut $X$ in $\mathcal{N}$ (allowing port deletions) with $|X|\le |K|-1$. Moreover, for a valid pair $(K,c)$ minimizing $r=|K|$:
+\begin{enumerate}[label=(\alph*),nosep]
     \item the minimum $P(K,c)$--$Q(K,c)$ cut size in $\mathcal{N}$ is exactly $r-1$;
-    \item every minimum $P(K,c)$--$Q(K,c)$ cut in $\mathcal{N}$ is strictly interior, i.e., contained in $V(H)$.
+    \item every minimum $P(K,c)$--$Q(K,c)$ cut in $\mathcal{N}$ lies strictly in $V(H)$.
 \end{enumerate}
 \end{lemma}
 
 \begin{proof}
-The forward implication is immediate since an interior cut is a valid cut. Conversely, suppose $(K,c)$ admits a $P(K,c)$--$Q(K,c)$ cut $X$ (possibly containing ports) of size $|X|\le r-1$. Let $K_{\mathrm{cut}}=\{w\in K : s_{w,c(w)}\in X \text{ or } t_{w,1-c(w)}\in X\}$ and set $K'=K\setminus K_{\mathrm{cut}}$ and $X_{\mathrm{int}}=X\cap V(H)$. Since $|K_{\mathrm{cut}}|\le |X\cap(P\cup Q)|\le |X|\le r-1$, the set $K'$ is nonempty. Moreover, $|X_{\mathrm{int}}|\le |X|-|K_{\mathrm{cut}}|\le (r-1)-|K_{\mathrm{cut}}|=|K'|-1$. Because ports have in-degree $0$ or out-degree $0$, no path from $P(K',c|_{K'})$ to $Q(K',c|_{K'})$ can visit any port outside $P(K',c|_{K'})\cup Q(K',c|_{K'})$, so $X_{\mathrm{int}}$ separates $P(K',c|_{K'})$ from $Q(K',c|_{K'})$. Thus $(W\setminus K')\cup X_{\mathrm{int}}$ is an OCT of size $(m-|K'|)+|X_{\mathrm{int}}|\le m-1=k$.
+Given a cut $X$ of size $\le r-1$, let $K_{\mathrm{cut}}=\{w\in K: s_{w,c(w)}\in X \text{ or } t_{w,1-c(w)}\in X\}$. Setting $K'=K\setminus K_{\mathrm{cut}}$ and $X_{\mathrm{int}}=X\cap V(H)$ gives $|K_{\mathrm{cut}}|\le |X\cap(P\cup Q)|\le r-1$, so $K'\neq\varnothing$, and $|X_{\mathrm{int}}|\le |X|-|K_{\mathrm{cut}}|\le |K'|-1$. Since ports have in-degree $0$ or out-degree $0$, $X_{\mathrm{int}}$ separates $P(K',c|_{K'})$ from $Q(K',c|_{K'})$, giving an OCT $(W\setminus K')\cup X_{\mathrm{int}}$ of size $\le k$.
 
-Now choose a valid pair $(K,c)$ with $r=|K|\ge 1$ minimal. Write $P=P(K,c)$ and $Q=Q(K,c)$. If $r=1$, then the minimum cut size is $0=r-1$ and the unique minimum cut is $\varnothing\subseteq V(H)$. Assume $r\ge 2$. If there were a $P$--$Q$ cut of size at most $r-2$, deleting any single vertex $w\in K$ would leave a nonempty $K'=K\setminus\{w\}$ of size $r-1$ still admitting a cut of size $\le (r-1)-1$, contradicting minimality of $r$. Hence the minimum cut size is exactly $r-1$. Finally, let $X$ be any minimum $P$--$Q$ cut (so $|X|=r-1$). No inactive port can belong to $X$, as removing it would not affect $P$--$Q$ reachability and would yield a cut of size $r-2$. If an active port of some $w\in K$ belonged to $X$, dropping $w$ from $K$ and removing its port(s) from $X$ would yield a valid pair $(K\setminus\{w\},c|_{K\setminus\{w\}})$ with a cut of size at most $(r-1)-1=|K\setminus\{w\}|-1$, again contradicting minimality of $r$. Therefore $X\subseteq V(H)$.
+For minimal $r=|K|\ge 1$ (with $P=P(K,c)$, $Q=Q(K,c)$): if $r=1$, the minimum cut is $\varnothing\subseteq V(H)$. For $r\ge 2$, a cut of size $\le r-2$ would let us drop any vertex of $K$, contradicting minimality of $r$. Thus the minimum cut size is $r-1$. In any minimum cut $X$, an inactive port cannot help (dropping it would give size $r-2$), and an active port of $w\in K$ would let us drop $w$ from $K$ and its port(s) from $X$, contradicting minimality of $r$. Hence $X\subseteq V(H)$.
 \end{proof}
 
-Note that $(K,c)$ is used solely in the analysis; the algorithm never enumerates $K$ or $c$.
-
-\paragraph{Shrinking via cut covering and directed torso.}
-Apply Theorem~\ref{thm:cut-cover} once to $\mathcal{N}$ with terminal sets $S$ and $T$ ($|S|+|T|=4m$). We deterministically obtain in polynomial time a set $Z\subseteq V(\mathcal{N})$ of size $|Z|=O(m^3)$ with $S\cup T\subseteq Z$ containing a minimum $A'$--$B'$ cut for every $A'\subseteq S$ and $B'\subseteq T$. Define the \emph{directed torso} $\mathcal{T}$ on vertex set $Z$: for distinct $u,v\in Z$, place an arc $u\to v$ in $\mathcal{T}$ if and only if $\mathcal{N}$ contains a directed path from $u$ to $v$ whose strictly internal vertices all lie outside $Z$. Let $U=Z\cap V(H)$ be the interior of $\mathcal{T}$.
+\paragraph{Cut-covering torso.}
+Apply Theorem~\ref{thm:cut-cover} once to $\mathcal{N}$ with terminal sets $S,T$ ($|S|+|T|=4m$) to obtain $Z\supseteq S\cup T$ of size $|Z|=O(m^3)$. Let $\mathcal{T}$ be the \emph{directed torso} on $Z$: place $u\to v$ for distinct $u,v\in Z$ iff $\mathcal{N}$ has a directed $u$--$v$ path whose strictly internal vertices avoid $Z$. Set $U=Z\cap V(H)$.
 
 \begin{lemma}[Torso Equivalence]
 \label{lem:torso}
-For any subset $D\subseteq Z$ and any $u,v\in Z\setminus D$, $v$ is reachable from $u$ in $\mathcal{T}-D$ if and only if $v$ is reachable from $u$ in $\mathcal{N}-D$. Consequently:
-\begin{enumerate}[label=(\alph*)]
-    \item For every $A'\subseteq S$ and $B'\subseteq T$, the minimum $A'$--$B'$ cut size is identical in $\mathcal{T}$ and $\mathcal{N}$.
-    \item For the minimal valid pair $(K,c)$ of Lemma~\ref{lem:deletable-ports}, the minimum $P$--$Q$ cut size in $\mathcal{T}$ is $r-1$, every minimum $P$--$Q$ cut in $\mathcal{T}$ is contained in $U$, and $\mathcal{T}$ has no direct arc from $P$ to $Q$.
-    \item In $\mathcal{T}$, source ports $S$ have in-degree $0$, sink ports $T$ have out-degree $0$, and the interior $U$ is bidirected.
-\end{enumerate}
+For any $D\subseteq Z$ and $u,v\in Z\setminus D$, reachability from $u$ to $v$ is identical in $\mathcal{T}-D$ and $\mathcal{N}-D$. Consequently, for every $A'\subseteq S$ and $B'\subseteq T$, the minimum $A'$--$B'$ cut size is unchanged; for the minimal pair $(K,c)$ of Lemma~\ref{lem:deletable-ports}, every minimum $P$--$Q$ cut in $\mathcal{T}$ has size $r-1$ and lies in $U$, and $\mathcal{T}$ has no direct $P\to Q$ arc. Moreover, $S$ has in-degree $0$, $T$ has out-degree $0$, and $U$ is bidirected.
 \end{lemma}
 
 \begin{proof}
-Any path in $\mathcal{N}-D$ between vertices of $Z\setminus D$ breaks at its visits to $Z$ into segments whose internal vertices avoid $Z$, yielding a path in $\mathcal{T}-D$. Conversely, expanding each arc of a path in $\mathcal{T}-D$ into its defining path in $\mathcal{N}$ (whose internal vertices avoid $Z\supseteq D$) gives a walk in $\mathcal{N}-D$. Thus a set $D\subseteq Z$ is an $A'$--$B'$ cut in $\mathcal{T}$ if and only if it is an $A'$--$B'$ cut in $\mathcal{N}$.
-
-For~(a), every cut in $\mathcal{T}$ is a cut in $\mathcal{N}$, while by Theorem~\ref{thm:cut-cover} some minimum cut of $\mathcal{N}$ lies inside $Z$ and hence is also a cut in $\mathcal{T}$. For~(b), every minimum $P$--$Q$ cut $X$ in $\mathcal{T}$ has size $r-1$ and is also a minimum $P$--$Q$ cut in $\mathcal{N}$, so $X\subseteq V(H)\cap Z=U$ by Lemma~\ref{lem:deletable-ports}(b); because $X\subseteq U$ destroys all $P$--$Q$ paths, no direct $P\to Q$ arc exists in $\mathcal{T}$. Part~(c) follows immediately because no path in $\mathcal{N}$ enters $S$ or leaves $T$, and every segment between vertices of $U$ avoiding $Z\supseteq S\cup T$ lies entirely in the bidirected graph $H$ and hence reverses cleanly.
+Splitting a path in $\mathcal{N}-D$ at its visits to $Z$ gives a path in $\mathcal{T}-D$, and expanding each torso arc to its defining internal-free path in $\mathcal{N}$ reverses this. Thus a subset of $Z$ is a cut in $\mathcal{T}$ iff it is a cut in $\mathcal{N}$. By Theorem~\ref{thm:cut-cover}, some minimum cut of $\mathcal{N}$ lies in $Z$, so minimum cut values agree; hence every minimum $P$--$Q$ cut of $\mathcal{T}$ is a minimum cut of $\mathcal{N}$ and lies in $V(H)\cap Z=U$ by Lemma~\ref{lem:deletable-ports}(b), ruling out any direct $P\to Q$ arc.
 \end{proof}
 
-\section{A Canonical Separator and Its Extra Paths}
-\label{sec:canonical}
+\paragraph{Canonical separator and auxiliary graphs.}
+In a yes-instance, fix the minimal pair $(K,c)$ (never computed by the algorithm) with $P=P(K,c)$, $Q=Q(K,c)$. Among all minimum $P$--$Q$ cuts in $\mathcal{T}$, let $X\subseteq U$ minimize $|\Reach(X)|$, where $\Reach(D)$ is the set of vertices reachable from $P\setminus D$ in $\mathcal{T}-D$. Set $R=\Reach(X)\cap U$. By definition, $\mathcal{T}$ has no arc from $R$ to $U\setminus(R\cup X)$ and no arc from $R$ to $Q$.
 
-Fix the minimal valid pair $(K,c)$ of Lemma~\ref{lem:deletable-ports} in a yes-instance, with $P=P(K,c)$, $Q=Q(K,c)$, and $|P|=|Q|=r$. Among all minimum $P$--$Q$ cuts in the torso $\mathcal{T}$, choose one, denoted $X\subseteq U$, minimizing the number of vertices reachable from $P$ in $\mathcal{T}-X$. Let $\Reach(D)$ denote the set of vertices reachable from $P\setminus D$ in $\mathcal{T}-D$, and let $R=\Reach(X)\cap U$ be the reachable interior vertices after deleting $X$. By definition of $R$, there is no arc in $\mathcal{T}$ from $R$ to $U\setminus(R\cup X)$ and no arc from $R$ to $Q$.
-
-We define two auxiliary directed graphs from $\mathcal{T}$ (independently of $P,Q,X$):
-\begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Forward auxiliary graph $\mathcal{T}_{\mathrm{fwd}}$.} Discard all sink ports $T$. For each $v\in U$, create a new sink-only copy $v^*$ with out-degree $0$ and the same incoming arcs as $v$: add $u\to v^*$ for every $u\in S\cup U$ such that $u\to v$ is an arc in $\mathcal{T}$. Let $U^*=\{v^*:v\in U\}$.
-    \item \textbf{Reverse auxiliary graph $\mathcal{T}_{\mathrm{rev}}$.} Discard all source ports $S$ and reverse all remaining arcs of $\mathcal{T}$ (without adding copies). Thus $T$ becomes a set of source-only ports in $\mathcal{T}_{\mathrm{rev}}$.
+Construct two auxiliary graphs from $\mathcal{T}$ (independent of $P,Q,X$):
+\begin{itemize}[leftmargin=1.5em,nosep]
+    \item \emph{Forward graph $\mathcal{T}_{\mathrm{fwd}}$}: delete $T$; give each $v\in U$ a sink-only copy $v^*$ (out-degree $0$) with incoming arcs $u\to v^*$ for all $u\in S\cup U$ with $u\to v$ in $\mathcal{T}$. Put $U^*=\{v^*:v\in U\}$.
+    \item \emph{Reverse graph $\mathcal{T}_{\mathrm{rev}}$}: delete $S$ and reverse all remaining arcs (no copies).
 \end{itemize}
 
 \begin{lemma}[Extra Path Lemma]
 \label{lem:extra-path}
-With $P,Q,X,R$ as above:
-\begin{enumerate}[label=(\alph*)]
-    \item $X$ is linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$ and linkable from $Q$ in $\mathcal{T}_{\mathrm{rev}}$.
-    \item For every $x\in X$, the set $X\cup\{x^*\}$ is linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$.
-    \item For every $v\in U\setminus(R\cup X)$, the set $X\cup\{v^*\}$ is not linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$.
+In $\mathcal{T}_{\mathrm{fwd}}$ and $\mathcal{T}_{\mathrm{rev}}$:
+\begin{enumerate}[label=(\alph*),nosep]
+    \item $X$ is linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$ and from $Q$ in $\mathcal{T}_{\mathrm{rev}}$;
+    \item $X\cup\{x^*\}$ is linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$ for every $x\in X$;
+    \item $X\cup\{v^*\}$ is not linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$ for every $v\in U\setminus(R\cup X)$.
 \end{enumerate}
 \end{lemma}
 
 \begin{proof}
-\emph{(a)} By Menger's theorem in $\mathcal{T}$, there exist $|X|$ vertex-disjoint directed $P$--$Q$ paths. Since $\mathcal{T}$ has no direct $P\to Q$ arc and ports have no internal pass-throughs, every path uses only vertices of $U$ internally and meets $X$ exactly once, exhausting $X$. Splitting these paths at $X$ yields $|X|$ vertex-disjoint $P$--$X$ paths in $\mathcal{T}_{\mathrm{fwd}}$ and (after reversal) $|X|$ vertex-disjoint $Q$--$X$ paths in $\mathcal{T}_{\mathrm{rev}}$.
+\emph{(a)} Take $|X|$ vertex-disjoint $P$--$Q$ paths in $\mathcal{T}$ by Menger's theorem; each uses only interior vertices of $U$ and meets $X$ once, exhausting $X$. Splitting at $X$ proves~(a).
 
-\emph{(b)} Fix $x\in X$ and suppose for contradiction that $X\cup\{x^*\}$ is not linkable from $P$ in $\mathcal{T}_{\mathrm{fwd}}$. By Menger's theorem, there is a $P$--$(X\cup\{x^*\})$ cut $Y$ in $\mathcal{T}_{\mathrm{fwd}}$ of size $|Y|\le |X|$. Because copies in $U^*$ have out-degree $0$, no path from $P$ to $X$ can visit $U^*$, so $Y\setminus U^*$ still cuts $P$ from $X$. By~(a), $|Y\setminus U^*|\ge |X|$, which forces $|Y|=|X|$ and $Y\cap U^*=\varnothing$ (in particular, $x^*\notin Y$).
+\emph{(b)} Suppose $X\cup\{x^*\}$ has a $P$--$(X\cup\{x^*\})$ cut $Y$ of size $\le |X|$ in $\mathcal{T}_{\mathrm{fwd}}$. Since copies have out-degree $0$, $Y\setminus U^*$ still cuts $P$ from $X$, so~(a) forces $|Y|=|X|$ and $Y\cap U^*=\varnothing$ (hence $x^*\notin Y$). Because every $P$--$Q$ path in $\mathcal{T}$ hits $X$ before touching $T$, $Y$ is a minimum $P$--$Q$ cut in $\mathcal{T}$, so $Y\subseteq U$ by Lemma~\ref{lem:torso}. No path in $\mathcal{T}-Y$ from $P$ reaches $X$, so $\Reach(Y)\subseteq\Reach(X)$. On the disjoint $P$--$X$ path ending at $x$, its predecessor $u\in P\cup R$ lies in $\Reach(X)$ and has an arc $u\to x^*$ in $\mathcal{T}_{\mathrm{fwd}}$. Since $x^*\notin Y$, we must have $u\notin\Reach(Y)$ (else $u\to x^*$ reaches $x^*$ in $\mathcal{T}_{\mathrm{fwd}}-Y$), giving $\Reach(Y)\subsetneq\Reach(X)$, contradicting the choice of $X$.
 
-Every $P$--$Q$ path in $\mathcal{T}$ must hit $X$ before reaching $Q$, hence uses no sink port before hitting $X$; thus $Y$ cuts all $P$--$Q$ paths in $\mathcal{T}$. Therefore $Y$ is a minimum $P$--$Q$ cut in $\mathcal{T}$, so $Y\subseteq U$ by Lemma~\ref{lem:torso}(b). Since $Y$ blocks all paths from $P$ to $X$, any path in $\mathcal{T}-Y$ starting in $P$ cannot touch $X$, so $\Reach(Y)\subseteq\Reach(X)$. Now consider the $P$--$X$ path ending at $x$ from~(a), and let $u\in P\cup R$ be the predecessor of $x$ on this path. Then $u\in\Reach(X)$ and $u\to x^*$ is an arc in $\mathcal{T}_{\mathrm{fwd}}$. Because $x^*\notin Y$, we must have $u\notin\Reach(Y)$ (otherwise extending a path to $u$ by $u\to x^*$ would reach $x^*$ in $\mathcal{T}_{\mathrm{fwd}}-Y$; in particular, $u$ cannot even lie in $P$ since $P\cap Y=\varnothing$). Thus $\Reach(Y)\subsetneq\Reach(X)$, contradicting the choice of $X$.
-
-\emph{(c)} Let $v\in U\setminus(R\cup X)$. Every path in $\mathcal{T}_{\mathrm{fwd}}$ from $P$ to $v^*$ must hit $X$; otherwise its penultimate vertex $u$ would lie in $\Reach(X)$ with an arc $u\to v$ in $\mathcal{T}$, forcing $v\in R$ since $v\notin X$. Thus $X$ itself is a $P$--$(X\cup\{v^*\})$ cut of size $|X|<|X\cup\{v^*\}|$, so $X\cup\{v^*\}$ is not linkable from $P$.
+\emph{(c)} Any $P$--$v^*$ path avoiding $X$ would end with $u\to v^*$ for $u\in\Reach(X)$, placing $v\in R$. Thus $X$ already cuts $P$ from $X\cup\{v^*\}$, ruling out $|X|+1$ disjoint paths.
 \end{proof}
 
-\section{Deterministic Path Matrices}
-\label{sec:matrices}
+\section{Path Matrices, Subset Separation, and Column Selection}
+\label{sec:algebra}
 
-To keep the reduction deterministic and maintain strict control over bit complexity, we construct integer path matrices using deterministic bipartite matching isolation~\cite{FGT16,GLMP+25}. Let $L\ge 2$ bound all matrix dimensions below; in our application to $\mathcal{T}_{\mathrm{fwd}}$ and $\mathcal{T}_{\mathrm{rev}}$, $L=2|U|+2m=O((m+1)^3)$.
+Let $L=2|U|+2m=O((m+1)^3)$ bound all row and column counts of our auxiliary networks. We use deterministic quasipolynomial-time bipartite matching isolation~\cite{FGT16,GLMP+25}; a self-contained proof appears in Appendix~\ref{app:isolation}.
 
-\begin{lemma}[Deterministic Matrix Labeling]
+\begin{lemma}[Deterministic Matrix Labeling; proved in Appendix~\ref{app:isolation}]
 \label{lem:labeling}
-Given an $r_1\times r_2$ Boolean pattern of allowed entries with $\max(r_1,r_2)\le L$, one can deterministically compute in $L^{O(\log L)}$ bit operations an integer matrix of the same shape, supported on the allowed entries and with every entry having $L^{O(\log L)}$ bits, such that every square submatrix has nonzero determinant if and only if its allowed pattern contains a perfect matching.
+Given an $r_1\times r_2$ Boolean support pattern with $\max(r_1,r_2)\le L$, one can deterministically compute in $L^{O(\log L)}$ bit operations an integer matrix supported on the pattern, with entries of $L^{O(\log L)}$ bits, such that every square submatrix is nonsingular iff its pattern has a perfect matching.
 \end{lemma}
 
-\begin{proof}
-We first construct a list of $K=L^{O(\log L)}$ nonnegative integer weight functions $w_0,\dots,w_{K-1}$ on the complete bipartite graph $K_{L,L}$, each bounded by $L^{O(\log L)}$, such that every matchable subgraph $H_0\subseteq K_{L,L}$ has a unique minimum-weight perfect matching under at least one $w_j$. Smaller $s\times s$ square submatrices ($s<L$) inherit isolation by padding with $L-s$ forced disjoint edges outside the submatrix.
-
-Fix any matchable subgraph $H_0\subseteq K_{L,L}$. We maintain a lexicographic tuple of edge weights and let $H_{\mathrm{opt}}\subseteq H_0$ be the union of all lexicographically minimum perfect matchings of $H_0$. Initially $H_{\mathrm{opt}}$ has girth strictly greater than $\ell=2$ (since $H_0$ is simple and bipartite, every simple cycle has length $\ge 4$). Suppose at the start of a round $H_{\mathrm{opt}}$ has girth $>\ell$, where $\ell\ge 2$ is even.
-
-\emph{Bounding short cycles.} Every simple cycle $C$ of length $\le 2\ell$ in $H_{\mathrm{opt}}$ can be partitioned by four vertices $(v_1,v_2,v_3,v_4)$ in cyclic order (allowing repeats) into four paths of length at most $\ell/2$. Between any two vertices there is at most one path of length $\le \ell/2$ in $H_{\mathrm{opt}}$, since the symmetric difference of two distinct such paths would contain a simple cycle of length $\le \ell$. Hence $(v_1,v_2,v_3,v_4)$ uniquely determines $C$, so $H_{\mathrm{opt}}$ contains at most $(2L)^4=16L^4$ simple cycles of length $\le 2\ell$.
-
-\emph{Girth doubling via a prime modulus.} Index the edges of $K_{L,L}$ by $0,1,\dots,L^2-1$. Around any simple cycle $C$, the alternating sum $\Delta(C)=\sum_{e\in C}\pm 2^{\mathrm{idx}(e)}$ is nonzero (its largest power of two strictly dominates all lower terms) and satisfies $1\le |\Delta(C)|<2^{L^2}$. The product of $|\Delta(C)|$ over all simple cycles of length $\le 2\ell$ in $H_{\mathrm{opt}}$ is therefore strictly less than $(2^{L^2})^{16L^4}=2^{16L^6}$. Since the product of the first $s=100(L+1)^6$ primes exceeds $2^s > 2^{16L^6}$, at least one of these $s$ primes, say $p$, divides none of the alternating sums $\Delta(C)$.
-
-Refine the current lexicographic weights by appending the coordinate $e\mapsto (2^{\mathrm{idx}(e)}\bmod p)$. The new optimal support $H'_{\mathrm{opt}}$ is a subgraph of $H_{\mathrm{opt}}$. We claim that every simple cycle $C$ in $H'_{\mathrm{opt}}$ has zero alternating weight vector in every coordinate. Indeed, for each edge $e\in C$ choose an optimal matching $M_e$ containing $e$, and sum these $|C|$ matchings to form a $|C|$-regular bipartite multigraph $\mathcal{M}$ in which every edge of $C$ has multiplicity $\ge 1$. Adding $+1$ to even edges of $C$ and $-1$ to odd edges (or vice versa) yields two nonnegative $|C|$-regular bipartite multigraphs $\mathcal{M}^+$ and $\mathcal{M}^-$. By Hall's theorem (K\"onig's edge-coloring theorem), each decomposes into $|C|$ perfect matchings of $H_0$. If the alternating weight vector of $C$ were nonzero, one of $\mathcal{M}^+,\mathcal{M}^-$ would have strictly smaller total weight than $\mathcal{M}$, contradicting optimality. Because $p\nmid\Delta(C)$ for every cycle $C$ of length $\le 2\ell$ in $H_{\mathrm{opt}}$, the new coordinate has nonzero alternating sum on every such cycle; hence $H'_{\mathrm{opt}}$ has girth $>2\ell$.
-
-Doubling $\ell$ for $r=\lceil\log_2 L\rceil$ rounds eliminates all cycles (as simple cycles in $K_{L,L}$ have length $\le 2L$), leaving a unique optimal matching. Enumerating all $K=s^r=L^{O(\log L)}$ sequences of $r$ primes from the first $s$ primes and packing each $r$-tuple of weights in base $R=Lp_{\max}+1=O(L^7\log L)$ (preventing carries across sums of $L$ edges) yields $K$ integer weight functions bounded by $R^r=L^{O(\log L)}$ in $L^{O(\log L)}$ bit operations.
-
-\emph{Interpolation and evaluation.} For each $j\in\{0,\dots,K-1\}$ and each allowed entry $e$, let $a_j(e)=2^{w_j(e)}$. If an $s\times s$ submatrix has a unique minimum-weight matching $\pi^*$ under $w_j$ with weight $w^*$, then its determinant is congruent to $\pm 2^{w^*}\pmod{2^{w^*+1}}$, hence nonzero. For each allowed entry $e$, form the degree-$(K-1)$ Lagrange interpolating polynomial passing through $(j,a_j(e))$ for $j=0,\dots,K-1$, and multiply the entire matrix by $K!$ to clear all denominators $\pm j!(K-1-j)!\mid (K-1)!\mid K!$. This yields an integer polynomial matrix $P(t)$ whose entries have degree $<K$ and coefficient bit length $L^{O(\log L)}$. Scaling by $K!\neq 0$ preserves nonzeroness of every minor, so every matchable square submatrix has a nonzero determinant polynomial $Q(t)\in\Z[t]$.
-
-Let $M\ge 1$ be the maximum $\ell_1$ norm of the coefficient vectors of all entries of $P(t)$, so $\log_2 M=L^{O(\log L)}$, and set $t_0=2+L!M^L$. By submultiplicativity of the polynomial $\ell_1$ norm, any $s\times s$ minor $Q(t)=\sum_{d=0}^D c_d t^d$ ($s\le L$, $c_D\neq 0$) satisfies $\|Q\|_1\le s!M^s\le L!M^L<t_0$, whence
-\[
-    \left|\sum_{d=0}^{D-1} c_d t_0^d\right| \;\le\; \|Q\|_1 t_0^{D-1} \;<\; t_0^D \;\le\; |c_D|t_0^D,
-\]
-so $Q(t_0)\neq 0$. Evaluating $P(t_0)$ produces integers of bit length $O(K\log t_0)=L^{O(\log L)}$ in $L^{O(\log L)}$ bit operations.
-\end{proof}
-
-\paragraph{Transfer matrices.}
-For either auxiliary graph ($\mathcal{T}_{\mathrm{fwd}}$ or $\mathcal{T}_{\mathrm{rev}}$), index rows by the non-port vertices $V_{\mathrm{int}}$ ($U\cup U^*$ in $\mathcal{T}_{\mathrm{fwd}}$, and $U$ in $\mathcal{T}_{\mathrm{rev}}$). Form the rectangular pattern $[D-A \mid B]$, where $D$ is diagonal (all diagonal positions allowed), $A_{vu}$ is allowed when $u\to v$ is an internal arc, and $B_{vp}$ is allowed when $p\to v$ is a port-to-interior arc. Label this pattern via Lemma~\ref{lem:labeling}, setting $A_{vu}$ to be the \emph{negative} of the off-diagonal label; entries entering copies $v^*$ are labeled independently of entries entering originals $v$. Introduce a formal indeterminate $z$ and define
+For either $\mathcal{T}_{\mathrm{fwd}}$ or $\mathcal{T}_{\mathrm{rev}}$, let $V_{\mathrm{int}}$ be its non-port vertices ($U\cup U^*$ or $U$). Form the rectangular pattern $[D-A \mid B]$, where $D$ is diagonal, $A_{vu}$ is allowed for each internal arc $u\to v$, and $B_{vp}$ is allowed for each port-to-interior arc $p\to v$. Label this pattern via Lemma~\ref{lem:labeling} (taking $A_{vu}$ as the negative of the off-diagonal label, with entries into copies labeled independently of originals), and set
 \[
     T(z) \;=\; (D - zA)^{-1} B.
 \]
 
 \begin{lemma}[Linkage--Independence Correspondence]
 \label{lem:transfer}
-Both $D$ and $D-A$ are invertible, so $T(z)$ is well-defined over $\Q(z)$ and regular at $z=0$ and $z=1$. For any target set $J\subseteq V_{\mathrm{int}}$ and port set $P'$ with $|J|=|P'|$, the minor $\det(T(1)[J,P'])$ is nonzero if and only if $J$ is linkable from $P'$. Consequently, rows $J$ of $T(1)$ restricted to active ports $P$ are linearly independent over $\Q$ if and only if $J$ is linkable from $P$, and linkability also implies linear independence of rows $J$ of $T(z)$ over $\Q(z)$.
+Both $D$ and $D-A$ are invertible, so $T(z)$ is well-defined over $\Q(z)$ and regular at $z=0,1$. For $|J|=|P'|$, $\det(T(1)[J,P'])\neq 0$ iff $J$ is linkable from $P'$. Hence rows $J$ of $T(1)$ on active ports $P$ are $\Q$-linearly independent iff $J$ is linkable from $P$, and linkability implies $\Q(z)$-linear independence of rows $J$ of $T(z)$.
 \end{lemma}
 
 \begin{proof}
-Since $D$ and $D-A$ both contain the diagonal perfect matching, Lemma~\ref{lem:labeling} ensures $\det(D)\neq 0$ and $\det(D-A)\neq 0$. Let $M'$ be the $|V_{\mathrm{int}}|\times|V_{\mathrm{int}}|$ matrix obtained from $D-A$ by replacing the columns indexed by $J$ with the columns $B[:,P']$. Left-multiplying $M'$ by $(D-A)^{-1}$ replaces the non-$J$ columns by the corresponding identity columns and the $J$-columns by $T(1)[:,P']$; permuting rows and columns to put $J$ last yields
-\[
-    \det(T(1)[J,P']) \;=\; \pm \frac{\det(M')}{\det(D-A)}.
-\]
-By Lemma~\ref{lem:labeling}, $\det(M')\neq 0$ if and only if the allowed pattern of $M'$ has a perfect matching. Such a matching assigns each $v\in V_{\mathrm{int}}$ one incoming predecessor in $(V_{\mathrm{int}}\setminus J)\cup P'$, giving every port in $P'$ out-degree $1$, every non-target vertex in $V_{\mathrm{int}}\setminus J$ in-degree $1$ and out-degree $1$, and every target in $J$ in-degree $1$ and out-degree $0$. Its connected components are therefore $|J|$ vertex-disjoint paths from $P'$ to $J$ together with vertex-disjoint cycles (including diagonal loops) on the remaining vertices. Conversely, any linkage from $P'$ to $J$ extends to a matching via diagonal entries on unused vertices. Finally, if $\det(T(1)[J,P'])\neq 0$, then the rational function $\det(T(z)[J,P'])$ does not vanish at $z=1$ and is therefore nonzero in $\Q(z)$.
+Diagonal matchings give $\det(D)\neq 0$ and $\det(D-A)\neq 0$ by Lemma~\ref{lem:labeling}. Let $M'$ replace columns $J$ of $D-A$ by $B[:,P']$. Left-multiplying $M'$ by $(D-A)^{-1}$ yields $\det(T(1)[J,P'])=\pm\det(M')/\det(D-A)$. By Lemma~\ref{lem:labeling}, $\det(M')\neq 0$ iff the pattern of $M'$ has a perfect matching: each $v\in V_{\mathrm{int}}$ receives one predecessor in $(V_{\mathrm{int}}\setminus J)\cup P'$, decomposing into $|J|$ vertex-disjoint $P'$--$J$ paths plus cycles (including diagonal loops) on remaining vertices; conversely, any linkage completes via diagonal entries. Nonvanishing at $z=1$ implies nonvanishing in $\Q(z)$.
 \end{proof}
 
-\section{Separating and Listing Small Subsets of the Same Cut}
-\label{sec:selection}
-
-For each interior vertex $v\in U$, define two $2m$-dimensional row vectors (constructed for the full port universes $S,T$ without knowing $P,Q,X$):
-\begin{itemize}[leftmargin=1.5em]
-    \item $a_v\in\Q^{2m}$: the row of the forward transfer matrix $T_{\mathrm{fwd}}(1)$ indexed by the \emph{copy} $v^*$;
-    \item $b_v\in\Q(z)^{2m}$: the row of the reverse transfer matrix $T_{\mathrm{rev}}(z)$ indexed by the \emph{original} $v$.
-\end{itemize}
+\paragraph{Separating subsets of $X$.}
+For each $v\in U$, let $a_v\in\Q^{2m}$ be row $v^*$ (the \emph{copy}) of $T_{\mathrm{fwd}}(1)$, and let $b_v\in\Q(z)^{2m}$ be row $v$ (the \emph{original}) of $T_{\mathrm{rev}}(z)$.
 
 \begin{lemma}[Separation Lemma]
 \label{lem:separation}
-For every subset $Y\subseteq X$, there exist column vectors $p\in\Q^{2m}$ and $q\in\Q(z)^{2m}$ such that $u_v=(a_vp)(b_vq)\in\Q(z)$ satisfies
-\[
-    \nu(u_v) = 0 \quad (v\in Y), \qquad \nu(u_v) > 0 \quad (v\in U\setminus Y).
-\]
+For every $Y\subseteq X$, there exist $p\in\Q^{2m}$ and $q\in\Q(z)^{2m}$ such that $u_v=(a_vp)(b_vq)$ satisfies $\nu(u_v)=0$ for all $v\in Y$ and $\nu(u_v)>0$ for all $v\in U\setminus Y$.
 \end{lemma}
 
 \begin{proof}
-\emph{Forward vector $p$.} Restrict $p$ to be supported on $P$ (setting $p_s=0$ for $s\in S\setminus P$). Consider the $|X|\times |P|$ matrix $M_X$ formed by the \emph{original} forward rows of $T_{\mathrm{fwd}}(1)$ for $X$, restricted to $P$. By Lemma~\ref{lem:extra-path}(a) and Lemma~\ref{lem:transfer}, $M_X$ has full row rank $|X|$. Since $|P|=r=|X|+1$ (Lemma~\ref{lem:torso}(b)), the nullspace of $M_X$ on $\Q^P$ is one-dimensional; pick any nonzero $p$ in it. For each $x\in X$, $X\cup\{x^*\}$ is linkable from $P$ by Lemma~\ref{lem:extra-path}(b), so the copy row $a_x|_P$ lies outside $\row(M_X)$; since $\ker(M_X)=\mathrm{span}(p)$ is one-dimensional, $a_xp\in\Q\setminus\{0\}$ and hence $\nu(a_xp)=0$. Conversely, for every $v\in U\setminus(R\cup X)$, $X\cup\{v^*\}$ is not linkable from $P$ by Lemma~\ref{lem:extra-path}(c), so $a_v|_P\in\row(M_X)$ and therefore $a_vp=0$ identically. For $v\in R$, $a_vp\in\Q$ satisfies $\nu(a_vp)\ge 0$.
+\emph{Forward vector $p$.} Support $p$ on $P$. Let $M_X$ be the $|X|\times|P|$ matrix of \emph{original} forward rows of $T_{\mathrm{fwd}}(1)$ for $X$ restricted to $P$. By Lemmas~\ref{lem:extra-path}(a) and~\ref{lem:transfer}, $\rank(M_X)=|X|$. Since $|P|=r=|X|+1$ (Lemma~\ref{lem:torso}), $\ker(M_X)$ on $\Q^P$ is one-dimensional; pick any nonzero $p$ in it. For $x\in X$, $X\cup\{x^*\}$ is linkable (Lemma~\ref{lem:extra-path}(b)), so $a_x|_P\notin\row(M_X)$, forcing $a_xp\in\Q\setminus\{0\}$ ($\nu(a_xp)=0$). For $v\in U\setminus(R\cup X)$, $X\cup\{v^*\}$ is not linkable (Lemma~\ref{lem:extra-path}(c)), so $a_v|_P\in\row(M_X)$ and $a_vp=0$ identically. For $v\in R$, $\nu(a_vp)\ge 0$.
 
-\emph{Reverse vector $q$.} Restrict $q$ to be supported on $Q$. By Lemma~\ref{lem:extra-path}(a) and Lemma~\ref{lem:transfer}, the reverse rows $T_{\mathrm{rev}}(z)[X,Q]$ are linearly independent over $\Q(z)$. Hence there exists $q\in\Q(z)^{2m}$ supported on $Q$ such that $y=T_{\mathrm{rev}}(z)q$ satisfies $y_v=1$ for $v\in Y$ and $y_v=0$ for $v\in X\setminus Y$ (recall $b_vq=y_v$). Note that $q$ may have poles at $z=0$.
-
-Consider the $R$-rows of the reverse system $(D-zA)y=Bq$. In the torso $\mathcal{T}$, there is no arc from $R$ to $Q$ and no arc from $R$ to $U\setminus(R\cup X)$. In $\mathcal{T}_{\mathrm{rev}}$ (where arcs are reversed), this means $B_{RQ}=0$ and $A_{R,U\setminus(R\cup X)}=0$. Since $q$ is supported on $Q$, the $R$-rows reduce exactly to
+\emph{Reverse vector $q$ and extremal-valuation decay.} Support $q$ on $Q$. By Lemmas~\ref{lem:extra-path}(a) and~\ref{lem:transfer}, $T_{\mathrm{rev}}(z)[X,Q]$ has full row rank over $\Q(z)$, so there exists $q\in\Q(z)^{2m}$ supported on $Q$ such that $y=T_{\mathrm{rev}}(z)q$ satisfies $y_v=1$ ($v\in Y$) and $y_v=0$ ($v\in X\setminus Y$). In $\mathcal{T}_{\mathrm{rev}}$, $B_{RQ}=0$ and $A_{R,U\setminus(R\cup X)}=0$, so for every $v\in R$ the $v$-th row of $(D-zA)y=Bq$ reads
 \[
-    (D_{RR} - zA_{RR})\,y_R \;=\; z A_{RX}\, y_X.
+    D_{vv}\,y_v \;=\; z \sum_{j\in R\cup X} A_{vj}\,y_j.
 \]
-At $z=0$, the matrix $D_{RR}-zA_{RR}$ evaluates to the invertible diagonal matrix $D_{RR}$, so $\det(D_{RR}-zA_{RR})$ has order $0$ at $z=0$; by Cramer's rule, $(D_{RR}-zA_{RR})^{-1}$ has entries in $\cO_0$. Because $A_{RX}$ is constant and $y_X$ has $\{0,1\}$ entries, every entry of $zA_{RX}y_X$ has order $\ge 1$, so $\nu(y_v)\ge 1$ for every $v\in R$.
-
-Combining both factors:
-\begin{itemize}[leftmargin=1.5em]
-    \item if $v\in Y$, then $\nu(a_vp)=0$ and $b_vq=1$, so $\nu(u_v)=0$;
-    \item if $v\in X\setminus Y$, then $b_vq=0$, so $u_v=0$ and $\nu(u_v)=+\infty$;
-    \item if $v\in R$, then $\nu(a_vp)\ge 0$ and $\nu(b_vq)\ge 1$, so $\nu(u_v)\ge 1$;
-    \item if $v\in U\setminus(R\cup X)$, then $a_vp=0$, so $u_v=0$ regardless of any pole of $b_vq$, giving $\nu(u_v)=+\infty$. \qedhere
-\end{itemize}
+We claim $\nu(y_v)\ge 1$ for every $v\in R$ (even if $q$ has poles at $z=0$). Otherwise, let $k\in R$ minimize $\nu(y_k)$, so $\nu(y_k)\le 0$. Since every $j\in X$ has $\nu(y_j)\ge 0\ge \nu(y_k)$, and $D_{kk}\in\Z\setminus\{0\}$ ($\nu(D_{kk})=0$) while $\nu(A_{kj})\ge 0$, taking valuations at $v=k$ yields
+\[
+    \nu(y_k) \;=\; \nu(D_{kk}y_k) \;\ge\; 1 + \min_{j\in R\cup X}\nu(y_j) \;\ge\; 1 + \nu(y_k),
+\]
+a contradiction. Combining both factors: on $Y$, $\nu(u_v)=0$; on $X\setminus Y$, $b_vq=0$; on $R$, $\nu(u_v)\ge 0+1=1$; on $U\setminus(R\cup X)$, $a_vp=0$ annihilates $b_vq$ regardless of poles.
 \end{proof}
 
-\paragraph{Polynomial column encoding and valuation-regular selection.}
-For any $j$-subset $J\subseteq U$ ($0\le j\le m$), let $C_J\in\Q(z)^{d_j}$ be the column vector of coefficients of the polynomial
-\[
-    \prod_{v\in J} (a_v p)(b_v q),
-\]
-treating all $4m$ coordinates of $p$ and $q$ as formal indeterminates. Since this polynomial is bihomogeneous of degree $(j,j)$ in $(p,q)$, its dimension is
+\paragraph{Valuation-regular column selection.}
+For each $j$-subset $J\subseteq U$ ($0\le j\le m$), let $C_J\in\Q(z)^{d_j}$ be the coefficient vector of $\prod_{v\in J}(a_vp)(b_vq)$ in formal indeterminates $p,q$, where
 \[
     d_j \;=\; \binom{2m+j-1}{j}^2 \;\le\; \left(\frac{9m}{j}\right)^{2j} \qquad (1\le j\le m),
 \]
-where the inequality follows from $\binom{2m+j-1}{j}<\frac{(3m)^j}{j!}<\left(\frac{3em}{j}\right)^j<\left(\frac{9m}{j}\right)^j$ (using $j!>(j/e)^j$ and $3e<9$). Also $d_0=1$, and $d_0<d_1<\dots<d_m$.
+using $\binom{2m+j-1}{j}<\frac{(3m)^j}{j!}<(3em/j)^j<(9m/j)^j$, with $d_0=1$ and $d_0<d_1<\dots<d_m$.
 
 \begin{lemma}[Valuation-Regular Column Selection]
 \label{lem:selection}
-Given a finite matrix $M\in\Q(z)^{D\times N}$ with column set $\mathcal{C}$, one can select a subset $\cF\subseteq\mathcal{C}$ of size $|\cF|\le D$ such that every column of $M$ is an $\cO_0$-linear combination of the columns indexed by $\cF$.
-
-Consequently, if $\mathcal{C}$ is a duplicate-free list of $j$-subsets of $U$ with columns $C_J$, then every $j$-subset $Y\subseteq X$ present in $\mathcal{C}$ must belong to $\cF$.
+Given a finite matrix $M\in\Q(z)^{D\times N}$ with column set $\mathcal{C}$, recursive Gaussian elimination pivoting at each step on a nonzero entry of minimum valuation $\nu$ selects $\cF\subseteq\mathcal{C}$ of size $|\cF|\le D$ such that every column of $M$ is an $\cO_0$-linear combination of columns in $\cF$. In particular, for a duplicate-free list $\mathcal{C}$ of $j$-subsets of $U$ with columns $C_J$, every $j$-subset $Y\subseteq X$ present in $\mathcal{C}$ must belong to $\cF$.
 \end{lemma}
 
 \begin{proof}
-We select $\cF$ by recursive Gaussian elimination over $\Q(z)$. If $M=0$, return $\cF=\varnothing$. Otherwise, choose a nonzero entry $M_{i,k}$ of \emph{minimum} valuation $\nu(M_{i,k})$ across the entire remaining matrix. For every other column $c\neq k$, set $\mu_c=M_{i,c}/M_{i,k}\in\cO_0$ (regular since $\nu(M_{i,c})\ge\nu(M_{i,k})$) and replace column $c$ by $M'_{*,c}=M_{*,c}-\mu_c M_{*,k}$, zeroing row $i$ outside column $k$. Recurse on the $(D-1)\times(N-1)$ submatrix obtained by removing row $i$ and column $k$, returning $\cF'\subseteq\mathcal{C}\setminus\{k\}$ of size $\le D-1$, and output $\cF=\{k\}\cup\cF'$.
+If $M=0$, return $\varnothing$. Otherwise pick a nonzero entry $M_{i,k}$ minimizing $\nu(M_{i,k})$ across the remaining matrix; every multiplier $\mu_c=M_{i,c}/M_{i,k}$ lies in $\cO_0$. Subtract $\mu_c M_{*,k}$ from column $c\neq k$ to zero row $i$, recurse on the $(D-1)\times(N-1)$ residual matrix to obtain $\cF'$, and return $\cF=\{k\}\cup\cF'$. By induction, every residual column $M'_{*,c}$ ($c\neq k$) is an $\cO_0$-combination $\sum_{f\in\cF'}\alpha_{c,f}M'_{*,f}$ on all rows (both sides vanish on row $i$); substituting $M'_{*,c}=M_{*,c}-\mu_c M_{*,k}$ expresses $M_{*,c}$ as an $\cO_0$-combination of $\{k\}\cup\cF'$ because $\cO_0$ is a ring.
 
-By induction, every $c\neq k$ satisfies $M'_{*,c}=\sum_{f\in\cF'}\alpha_{c,f}M'_{*,f}$ with $\alpha_{c,f}\in\cO_0$ on all rows (including row $i$, where both sides vanish). Substituting $M'_{*,c}=M_{*,c}-\mu_c M_{*,k}$ gives
-\[
-    M_{*,c} \;=\; \left(\mu_c - \sum_{f\in\cF'}\alpha_{c,f}\mu_f\right)M_{*,k} \;+\; \sum_{f\in\cF'}\alpha_{c,f}M_{*,f}.
-\]
-Because $\cO_0$ is closed under addition and multiplication, all coefficients lie in $\cO_0$.
-
-Now suppose $Y\subseteq X$ lies in $\mathcal{C}$ (with $|Y|=j$), and let $(p,q)$ be the witness vectors from Lemma~\ref{lem:separation}. Evaluation at $(p,q)$ defines a $\Q(z)$-linear functional $\varphi_Y:\Q(z)^{d_j}\to\Q(z)$ such that $\varphi_Y(C_J)=\prod_{v\in J}u_v$. Thus $\nu(\varphi_Y(C_Y))=0$, whereas every other $j$-subset $J\neq Y$ contains some $v_0\in J\setminus Y$, giving $\nu(\varphi_Y(C_J))\ge\nu(u_{v_0})>0$. If $Y\notin\cF$, writing $C_Y=\sum_{K\in\cF}\lambda_K C_K$ with $\lambda_K\in\cO_0$ and applying $\varphi_Y$ would yield
-\[
-    0 \;=\; \nu(\varphi_Y(C_Y)) \;\ge\; \min_{K\in\cF}\bigl(\nu(\lambda_K)+\nu(\varphi_Y(C_K))\bigr) \;>\; 0,
-\]
-a contradiction. Hence $Y\in\cF$.
+For $Y\subseteq X$ in $\mathcal{C}$, evaluating at $(p,q)$ from Lemma~\ref{lem:separation} gives a $\Q(z)$-linear functional $\varphi_Y$ with $\nu(\varphi_Y(C_Y))=0$ and $\nu(\varphi_Y(C_J))>0$ for every $J\neq Y$ ($|J|=j$, since $J\setminus Y\neq\varnothing$). If $Y\notin\cF$, writing $C_Y=\sum_{K\in\cF}\lambda_K C_K$ ($\lambda_K\in\cO_0$) and applying $\varphi_Y$ gives $0=\nu(\varphi_Y(C_Y))\ge\min_K(\nu(\lambda_K)+\nu(\varphi_Y(C_K)))>0$, a contradiction.
 \end{proof}
 
 \begin{theorem}[Simultaneous Small-Subset Catalogue]
 \label{thm:catalogue}
-Set $\cF_0=\{\varnothing\}$. For $j=1,\dots,b$, form all extensions $F\cup\{v\}$ ($F\in\cF_{j-1}$, $v\in U\setminus F$), deduplicate the resulting $j$-subsets, and apply Lemma~\ref{lem:selection} to obtain $\cF_j$. Then:
-\begin{enumerate}[label=(\alph*)]
-    \item $|\cF_j|\le d_j$ for all $0\le j\le b$, and at most $|U|d_{j-1}$ candidates are processed at level $j$;
-    \item every $j$-subset of the canonical separator $X$ belongs to $\cF_j$, simultaneously for all $0\le j\le b$;
-    \item all lists $\cF_0,\dots,\cF_b$ can be computed deterministically in $\poly(d_b, L^{O(\log L)})$ bit operations.
-\end{enumerate}
+Set $\cF_0=\{\varnothing\}$. For $j=1,\dots,b$, extend each $F\in\cF_{j-1}$ by each $v\in U\setminus F$, deduplicate, and apply Lemma~\ref{lem:selection} to get $\cF_j$. Then $|\cF_j|\le d_j$, every $j$-subset of $X$ lies in $\cF_j$ simultaneously for all $0\le j\le b$, and $\cF_0,\dots,\cF_b$ are computed deterministically in $\poly(d_b,L^{O(\log L)})$ bit operations.
 \end{theorem}
 
 \begin{proof}
-Parts~(a) and~(b) follow directly by induction on $j$ from Lemma~\ref{lem:selection}: if $Y\subseteq X$ has size $j\ge 1$, picking any $y\in Y$ gives $Y\setminus\{y\}\in\cF_{j-1}$ by the induction hypothesis, so $Y$ is generated as a candidate at level $j$ and therefore kept in $\cF_j$.
-
-For the bit-complexity bound~(c), replace $T_{\mathrm{fwd}}(1)$ by $\adj(D_{\mathrm{fwd}}-A_{\mathrm{fwd}})B_{\mathrm{fwd}}$ and $T_{\mathrm{rev}}(z)$ by $\adj(D_{\mathrm{rev}}-zA_{\mathrm{rev}})B_{\mathrm{rev}}$. This multiplies every column $C_J$ at level $j$ by the same factor $\bigl(\det(D_{\mathrm{fwd}}-A_{\mathrm{fwd}})\det(D_{\mathrm{rev}}-zA_{\mathrm{rev}})\bigr)^j$, which is a unit in $\cO_0$ and therefore leaves valuations and column selection unchanged. Now every scaled transfer entry is an integer polynomial in $z$ of degree $<L$ with coefficient bit length $L^{O(\log L)}$ (by cofactor expansion). Multiplying $j\le m$ factors of the form $(\tilde{a}_vp)(\tilde{b}_vq)$ while tracking the two multidegrees (at most $d_j$ slots at every intermediate stage) yields integer polynomials of degree $O(jL)$ and coefficient bit length $L^{O(\log L)}$ (summing at most $(4m^2(O(L)+1))^j$ terms).
-
-During column selection, after $s$ pivots on rows $I_s$ and columns $K_s$, the Schur complement identity expresses every residual entry $(i,k)$ as the bordered minor $\det M[I_s\cup\{i\},K_s\cup\{k\}]$ divided by the common denominator $\det M[I_s,K_s]$. Since the denominator is common to all remaining entries, comparing valuations $\nu$ reduces to comparing the trailing $z$-degrees of the integer polynomial numerators $\det M[I_s\cup\{i\},K_s\cup\{k\}]$. Each such $(s+1)\times(s+1)$ minor ($s+1\le d_j$) has degree $O(d_jjL)$ and coefficient bit length $\poly(d_j,L^{O(\log L)})$, and can be computed without rational division via fraction-free elimination (Bareiss), Bird's division-free determinant, or evaluation/interpolation on $O(d_jjL)$ consecutive integers. Summing over $O(d_j)$ pivot rounds and $O(d_j|U|d_{j-1})$ entries per round gives $\poly(d_b,L^{O(\log L)})$ bit operations.
+Correctness and size follow by induction from Lemma~\ref{lem:selection} (at most $|U|d_{j-1}$ candidates at level $j$). For bit complexity, replace each transfer matrix by $\adj(D-zA)B$, multiplying every column at level $j$ by the same unit of $\cO_0$. Scaled entries are integer polynomials of degree $<L$ and bit length $L^{O(\log L)}$; multiplying $j\le m$ factors while tracking multidegrees yields integer polynomials of degree $O(jL)$ and bit length $L^{O(\log L)}$. After $s$ pivots on $(I_s,K_s)$, the Schur complement expresses each residual entry $(i,k)$ as the bordered minor $\det M[I_s\cup\{i\},K_s\cup\{k\}]$ over the common denominator $\det M[I_s,K_s]$. Comparing valuations therefore reduces to comparing trailing $z$-degrees of integer polynomial determinants of order $s+1\le d_j$, degree $O(d_jjL)$, and bit length $\poly(d_j,L^{O(\log L)})$, computable without rational division (via Bareiss elimination, Bird's algorithm, or integer interpolation) in $\poly(d_b,L^{O(\log L)})$ bit operations.
 \end{proof}
 
-\section{Covering the Entire Separator}
-\label{sec:covering}
-
-We now convert the catalogue $\cF_0,\dots,\cF_b$ into a small family of vertex regions of size $O(m^2/b)$ guaranteed to contain all of $X$.
+\section{Frequency Covering and Small \sat{} Reduction}
+\label{sec:cover-sat}
 
 \begin{theorem}[Frequency Covering]
 \label{thm:covering}
-Let $1\le b\le m$ and set $B=\lceil 100m^2/b^2\rceil$. From $\cF_0,\dots,\cF_b$ of Theorem~\ref{thm:catalogue}, construct the family $\mathcal{R}$ consisting of:
-\begin{enumerate}[label=(\arabic*)]
-    \item every set in $\bigcup_{j=0}^{b-1}\cF_j$, and
-    \item for every subset $J$ of a member of $\cF=\cF_b$, the region
-    \[
-        C(J) \;=\; \bigl\{v\in U : B\,w(J\cup\{v\}) \ge w(J)\bigr\},
-    \]
-    where $w(S)=|\{F\in\cF : S\subseteq F\}|$.
-\end{enumerate}
-Then $|\mathcal{R}|\le b d_b + 2^b d_b = 2^{O(b\log(2m/b))}$, every region $R'\in\mathcal{R}$ has size $|R'|\le Bb\le 101m^2/b = O(m^2/b)$, and there exists $R'\in\mathcal{R}$ with $X\subseteq R'$. Moreover, $\mathcal{R}$ is computed in $\poly(2^b,d_b,|U|)$ time.
+Let $1\le b\le m$ and $B=\lceil 100m^2/b^2\rceil$. From $\cF_0,\dots,\cF_b$ of Theorem~\ref{thm:catalogue}, let $\mathcal{R}$ consist of $\bigcup_{j=0}^{b-1}\cF_j$ together with, for every subset $J$ of a member of $\cF=\cF_b$, the region
+\[
+    C(J) \;=\; \bigl\{v\in U : B\,w(J\cup\{v\}) \ge w(J)\bigr\},\qquad w(S)=|\{F\in\cF:S\subseteq F\}|.
+\]
+Then $|\mathcal{R}|\le (b+2^b)d_b = 2^{O(b\log(2m/b))}$, every $R'\in\mathcal{R}$ has size $|R'|\le Bb\le 101m^2/b$, some $R'\in\mathcal{R}$ satisfies $X\subseteq R'$, and $\mathcal{R}$ is computed in $\poly(2^b,d_b,|U|)$ time.
 \end{theorem}
 
 \begin{proof}
-The size bound on $\mathcal{R}$ holds because $|\cF_j|\le d_j\le d_b$ and each $F\in\cF_b$ has $2^b$ subsets (enumerating subsets of listed members avoids ever scanning all $b$-subsets of $U$). For each $J$ contained in some member of $\cF$, we have $w(J)\ge 1$ and
+For any subset $J$ of a member of $\cF$, $w(J)\ge 1$ and
 \[
     \sum_{v\in U} w(J\cup\{v\})
-    \;=\; \sum_{v\in U} \sum_{\substack{F\in\cF \\ J\cup\{v\}\subseteq F}} 1
-    \;=\; \sum_{\substack{F\in\cF \\ J\subseteq F}} |F|
+    \;=\; \sum_{v\in U}\sum_{\substack{F\in\cF\\ J\cup\{v\}\subseteq F}} 1
+    \;=\; \sum_{\substack{F\in\cF\\ J\subseteq F}} |F|
     \;=\; b\,w(J),
 \]
-since $J\cup\{v\}\subseteq F$ if and only if $J\subseteq F$ and $v\in F$. Hence $|C(J)|\cdot (w(J)/B)\le \sum_{v\in C(J)}w(J\cup\{v\})\le b\,w(J)$, giving $|C(J)|\le Bb\le (100m^2/b^2+1)b\le 101m^2/b$ (using $b\le m$). Sets from $\cF_0,\dots,\cF_{b-1}$ have size $<b\le Bb$.
-
-For coverage, if $|X|<b$, then $X\in\cF_{|X|}\subseteq\mathcal{R}$ by Theorem~\ref{thm:catalogue}(b). Assume $|X|\ge b$. We build a chain $\varnothing=J_0\subsetneq J_1\subsetneq\dots$ inside $X$: while $|J_t|=t<b$, if $X\subseteq C(J_t)$ we stop; otherwise pick $v\in X\setminus C(J_t)$ and set $J_{t+1}=J_t\cup\{v\}$. Note that $v\notin J_t$ (as $w(J_t\cup\{u\})=w(J_t)$ for $u\in J_t$ and $B\ge 1$), and $w(J_{t+1})<w(J_t)/B$ by definition of $C(J_t)$. Every $J_t\subseteq X$ of size $\le b$ extends to a $b$-subset of $X$, which lies in $\cF$ by Theorem~\ref{thm:catalogue}(b); hence $C(J_t)\in\mathcal{R}$ and $w(J_t)\ge 1$. If the process reached $t=b$, we would obtain
-\[
-    1 \;\le\; w(J_b) \;<\; \frac{w(\varnothing)}{B^b} \;\le\; \frac{d_b}{B^b} \;\le\; \frac{(9m/b)^{2b}}{(100m^2/b^2)^b} \;=\; \left(\frac{81}{100}\right)^b \;<\; 1,
-\]
-a contradiction. Thus the process terminates at some $t<b$ with $X\subseteq C(J_t)\in\mathcal{R}$.
+so $|C(J)|\le Bb\le (100m^2/b^2+1)b\le 101m^2/b$. If $|X|<b$, then $X\in\cF_{|X|}\subseteq\mathcal{R}$. Otherwise start at $J_0=\varnothing$ and while $|J_t|=t<b$ and $X\not\subseteq C(J_t)$, pick $v\in X\setminus C(J_t)$ and set $J_{t+1}=J_t\cup\{v\}$. Note $v\notin J_t$ (as $B\ge 1$) and $w(J_{t+1})<w(J_t)/B$. Every $J_t\subseteq X$ ($|J_t|\le b$) extends to a $b$-subset of $X$, which lies in $\cF$ by Theorem~\ref{thm:catalogue}, so $C(J_t)\in\mathcal{R}$ and $w(J_t)\ge 1$. Reaching $t=b$ would give $1\le w(J_b)<w(\varnothing)/B^b\le d_b/B^b\le (81/100)^b<1$, a contradiction. Thus $X\subseteq C(J_t)\in\mathcal{R}$ for some $t<b$.
 \end{proof}
 
-\begin{remark}[Alternative One-Element Peeling Construction]
-\label{rem:peeling}
-An alternative combinatorial cover uses only $\cF_0,\dots,\cF_b$ without enumerating $2^b$ subsets per member. Set $D=\lceil 100m^2/b\rceil$. While $\varnothing$ remains in $\cF_0$, define for any remaining $J\in\cF_j$ ($j<b$) its extension set $E(J)=\{v\notin J: J\cup\{v\}\text{ remains in }\cF_{j+1}\}$, pick a remaining $J$ of size $<b$ with $|E(J)|\le D$, output $J\cup E(J)$, and erase $J$ and all its supersets from $\cF_0,\dots,\cF_b$. Such a $J$ always exists, because otherwise $>D^b$ ordered extension chains would reach $\cF_b$, while each $b$-set ends at most $b!$ chains, contradicting $D^b/b!\ge (D/b)^b\ge (100m^2/b^2)^b>(9m/b)^{2b}\ge d_b$. At the first iteration selecting a set $J\subseteq X$, no subset of $X$ was previously erased, so every $v\in X\setminus J$ belongs to $E(J)$ and $X\subseteq J\cup E(J)$. This produces at most $\sum_{j=0}^{b-1}d_j$ regions of size $\le b+D=O(m^2/b)$ and works uniformly even for $|X|<b$.
+\begin{remark}
+An alternative peeling algorithm avoids enumerating $2^b$ subsets per member by repeatedly picking a remaining $J$ of size $<b$ with at most $D=\lceil 100m^2/b\rceil$ extensions in $\cF_{|J|+1}$, outputting $J\cup E(J)$, and erasing $J$ and its supersets (justified by $D^b/b!>d_b$).
 \end{remark}
 
-\section{Small \sat{} Instances and Proof of Proposition~\ref{prop:compression}}
-\label{sec:sat}
-
-For each candidate region $J\in\mathcal{R}$, we return to the \emph{original} prefix graph $G$ (not the torso) and restrict deletions to $T=W\cup J$, where $|T|\le m+101m^2/b\le 102m^2/b=O(m^2/b)$. We construct a 3-CNF formula $F_J$ expressing that $G$ has an OCT $D\subseteq T$ of size $|D|\le k$:
-
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Three-state indicators.} For each $u\in T$, create three Boolean variables $(d_u,r_u,b_u)$ representing \emph{deleted}, \emph{red} ($0$), and \emph{blue} ($1$). Enforce that exactly one is true using four clauses: $(d_u\lor r_u\lor b_u)$ and $(\neg d_u\lor\neg r_u), (\neg d_u\lor\neg b_u), (\neg r_u\lor\neg b_u)$.
-    \item \textbf{Internal edges of $T$.} For each edge $uw\in E(G[T])$, forbid equal retained colors with two $2$-clauses: $(\neg r_u\lor\neg r_w)$ and $(\neg b_u\lor\neg b_w)$.
-    \item \textbf{Bipartite exterior $G-T$.} Since $W\subseteq T$, the subgraph $G-T$ is bipartite with the known proper $2$-coloring $h$. Compute its connected components in polynomial time. For each connected component $C$ of $G-T$ and every pair of incident edges $uv,wz\in E(G)$ with $u,w\in T$ and $v,z\in C$ (including $u=w$), enforce that if both $u$ and $w$ are retained, their colors $c(u),c(w)\in\{0,1\}$ satisfy
-    \[
-        c(u)\oplus c(w) \;=\; h(v)\oplus h(z).
-    \]
-    Each forbidden pair of colors on $(u,w)$ is a single $2$-clause (e.g., $(\neg r_u\lor\neg b_w)$). Notice that if $u=w$ and $h(v)\neq h(z)$, both $(\neg r_u\lor\neg r_u)$ and $(\neg b_u\lor\neg b_u)$ are emitted, correctly forcing $u$ to be deleted. Deduplicating by pairs $(u,w)\in T^2$ produces $O(|T|^2)$ clauses and uses \emph{zero} variables for $G-T$.
-    \item \textbf{Cardinality constraint $\sum_{u\in T} d_u \le k$.} Pad $|T|$ to a power of two and sum the bits $d_u$ on a balanced binary tree of ripple-carry adders (level $i$ uses $O(i|T|/2^i)$ bounded-fan-in gates, hence $O(|T|)$ gates in total; alternatively, a carry-save column counter uses at most $20|T|$ auxiliary variables), followed by a binary comparator against $k$. Translating each fan-in-$\le 2$ gate via Tseitin encoding adds $O(|T|)$ variables and $O(|T|)$ clauses of width $\le 3$.
+\paragraph{Original-graph \sat{} encoding and Proof of Proposition~\ref{prop:compression}.}
+For each region $J\in\mathcal{R}$, work on the \emph{original} prefix graph $G$ and restrict deletions to $T=W\cup J$ ($|T|\le 102m^2/b$). Construct a 3-CNF formula $F_J$:
+\begin{enumerate}[leftmargin=1.5em,nosep]
+    \item \emph{States and internal edges.} Give each $u\in T$ three indicators $(d_u,r_u,b_u)$ (deleted, red, blue) enforcing exactly one true (one $3$-clause, three $2$-clauses), and forbid equal retained colors on every edge $uw\in E(G[T])$ (two $2$-clauses).
+    \item \emph{Bipartite exterior $G-T$.} Since $W\subseteq T$, $G-T$ is bipartite with base coloring $h$. For each connected component $C$ of $G-T$ and every pair of incident edges $uv,wz$ with $u,w\in T$ and $v,z\in C$ (including $u=w$), enforce that retained $u,w$ satisfy $c(u)\oplus c(w)=h(v)\oplus h(z)$ via $2$-clauses. (When $u=w$ and $h(v)\neq h(z)$, this forces $d_u=1$.) Deduplicating by $(u,w)\in T^2$ yields $O(|T|^2)$ clauses and \emph{zero} variables for $G-T$.
+    \item \emph{Cardinality bound $\sum_{u\in T}d_u\le k$.} Encode with a linear-size width-$3$ adder tree (or carry-save column counter, $20|T|$ auxiliary variables) and comparator, using $O(|T|)$ variables and clauses.
 \end{enumerate}
 
 \begin{proof}[Proof of Proposition~\ref{prop:compression}]
-\emph{Soundness.} Any satisfying assignment of $F_J$ specifies a deletion set $D=\{u\in T:d_u=1\}$ of size $\le k$ and a proper $2$-coloring $c$ of $G[T\setminus D]$. For each connected component $C$ of $G-T$, the pairwise constraints ensure that all edges between $T\setminus D$ and $C$ prescribe the same flip bit $f_C = 1\oplus c(u)\oplus h(v)$ (or $f_C=0$ if $C$ has no retained neighbor in $T$). Coloring $v\in C$ by $h(v)\oplus f_C$ yields a proper $2$-coloring of $G-D$.
-
-\emph{Completeness.} If $G$ has an OCT of size $\le k$, then by Lemmas~\ref{lem:deletable-ports}--\ref{lem:torso} and Theorem~\ref{thm:covering}, there is a region $J\in\mathcal{R}$ containing the canonical torso separator $X$. By Lemma~\ref{lem:torso}, $X$ lifts directly to an interior $P(K,c)$--$Q(K,c)$ cut in the original network $\mathcal{N}$, so $D=(W\setminus K)\cup X\subseteq W\cup J=T$ is a valid OCT of size $\le k$ on $G$, and its induced states satisfy $F_J$.
-
-\emph{Size and time.} By Theorems~\ref{thm:catalogue} and~\ref{thm:covering}, $|\mathcal{R}|=2^{O(b\log(2m/b))}$, each $F_J$ has $O(|T|)=O(m^2/b)$ variables and length $\poly(|I|)$, and all non-SAT work takes
-\[
-    \poly\bigl(2^b, d_b, L^{O(\log L)}, |I|\bigr) \;=\; 2^{O(\log^2(m+2) + b\log(2m/b))}\,|I|^{O(1)}
-\]
-bit operations. With only a \sat{} \emph{decision} oracle, once a satisfiable $F_J$ is found, standard self-reduction (fixing variables one by one via unit clauses) recovers a satisfying assignment in $N+1$ additional queries while preserving clause width $\le 3$.
+Any satisfying assignment of $F_J$ yields $D=\{u\in T:d_u=1\}$ ($|D|\le k$) and a proper $2$-coloring of $G[T\setminus D]$ whose incidences on each component $C$ of $G-T$ prescribe a single flip bit $f_C=1\oplus c(u)\oplus h(v)$, extending to $G-D$. Conversely, in a yes-instance, Theorem~\ref{thm:covering} supplies $J\in\mathcal{R}$ containing the canonical torso cut $X$, which lifts by Lemma~\ref{lem:torso} to an OCT $(W\setminus K)\cup X\subseteq T$ satisfying $F_J$. By Theorems~\ref{thm:catalogue} and~\ref{thm:covering}, $|\mathcal{R}|=2^{O(b\log(2m/b))}$, each $F_J$ has $O(m^2/b)$ variables and length $\poly(|I|)$, and non-SAT work is $2^{O(\log^2(m+2)+b\log(2m/b))}|I|^{O(1)}$. Decision-to-search self-reduction via unit clauses recovers a witness in $N+1$ queries.
 \end{proof}
 
-\section{Running Time, Uniformity, and Proof of Theorem~\ref{thm:main}}
+\section{Uniformity, Edge Bipartization, and Unconditional Bounds}
 \label{sec:uniformity}
 
-There are at most $n=|V(G)|$ compression steps. Let $m=k+1$.
+\paragraph{Uniform restart schedule (Proof of Theorem~\ref{thm:main} for OCT).}
+Let $m=k+1$. Fix a constant $C$ (e.g., $C=2346$ for $|T|\le 102m^2/b$ and $23$ variables per vertex of $T$) so that at every index $0\le i\le \lfloor\log_2 m\rfloor$ with $b_i=\lceil m/2^i\rceil$, every formula of Proposition~\ref{prop:compression} has $\le N_i=Cm2^i$ variables. Pad every formula at index $i$ to \emph{exact} variable count $N_i$ using fresh variables occurring in unit clauses or tautologies.
 
-\paragraph{Uniform algorithm via adaptive timeouts.}
-To obtain a \emph{single} uniform algorithm that simultaneously achieves all bounds in Theorem~\ref{thm:main} without knowing $f$ or assuming monotonicity of $f$, we run a restart-with-timeouts schedule over dyadic block sizes. Fix a constant $C$ (e.g., $C=2346$ for the carry-save counter with $23$ variables per vertex of $T$ and $|T|\le 102m^2/b$) such that for every index $0\le i\le \lfloor\log_2 m\rfloor$ and $b_i=\lceil m/2^i\rceil$, every 3-SAT formula generated by Proposition~\ref{prop:compression} has at most $N_i=Cm2^i$ variables. Pad every formula at index $i$ to \emph{exact} variable count $N_i$ using fresh variables fixed by unit clauses (or tautologies so that every variable occurs).
-
-For increasing integer fuel $t=1,2,\dots$ and each $i=0,1,\dots,\lfloor\log_2 m\rfloor$ in turn, run a \emph{trial} for the full sequence of graph prefixes with parameter index $i$ and per-query \sat{} step cap $t$:
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Cheap preflight guard.} Before constructing any isolation tables or catalogues, check whether
-    \[
-        q_i \;=\; n + k + 2^{b_i} + d_{b_i} + M(k) + 2 \;\le\; t,
-    \]
-    where $M(k)=2+O(k^3)+2^{O(\log^2(k+2))}$ bounds the grid order and isolation family size. Using arithmetic capped at $t+1$, this guard runs in $\poly(|I|+t)$ bit operations. If it fails, abort the trial as \emph{inconclusive}.
-    \item \textbf{Bounded execution.} If the guard passes, run all compression steps using index $i$, simulating $\mathcal{A}_{\mathrm{SAT}}$ for at most $t$ steps per query. If any \sat{} query times out, abort the trial as \emph{inconclusive}. If all regions of a prefix return UNSAT without timeout, halt and output \emph{No}; if all prefixes succeed, halt and output \emph{Yes} together with the recovered OCT and $2$-coloring.
+For increasing fuel $t=1,2,\dots$ and each $i=0,\dots,\lfloor\log_2 m\rfloor$ in turn, run a \emph{trial} across all $n$ prefixes using index $i$ and per-query \sat{} step cap $t$:
+\begin{enumerate}[leftmargin=1.5em,nosep]
+    \item Check the preflight guard $q_i = n+k+2^{b_i}+d_{b_i}+M(k)+2 \le t$ using arithmetic capped at $t+1$ (where $M(k)=O(k^3)+2^{O(\log^2(k+2))}$ bounds the grid order and isolation list). On failure, abort as \emph{inconclusive}.
+    \item Otherwise run all compression steps, simulating $\mathcal{A}_{\mathrm{SAT}}$ for at most $t$ steps per query. Any timeout aborts as \emph{inconclusive}; a completed UNSAT prefix halts with \emph{No}, and completing all prefixes halts with \emph{Yes} and a verified witness.
 \end{enumerate}
 
 \begin{proof}[Proof of Theorem~\ref{thm:main} (Vertex OCT)]
-\emph{Correctness.} An inconclusive trial never terminates the outer search; a trial outputs \emph{No} only when every region of some prefix was certified unsatisfiable without timeout, and outputs \emph{Yes} only with a verified witness.
-
-\emph{Per-trial polynomial time.} Whenever the guard $q_i\le t$ passes, $2^{b_i}$, $d_{b_i}$, and $M(k)$ are all bounded by $t$, so every intermediate table, polynomial degree, bit length, region count, and \sat{} query length in the trial is bounded by a fixed polynomial in $|I|+t$ (independent of $i,k,n$). Hence each trial takes $\poly(|I|+t)$ bit operations (and multitape steps).
-
-\emph{Termination bound.} Fix any scheduled index $i$ with $0\le i\le \lfloor\log_2 m\rfloor$, and set
-\[
-    T_i \;=\; \max\bigl(1,\; q_i,\; \mathrm{SATcap}(N_i)\bigr),
-\]
-where $\mathrm{SATcap}(N_i)=\poly(|I|,N_i)2^{f(N_i)}$ bounds the runtime of $\mathcal{A}_{\mathrm{SAT}}$ on every $N_i$-variable query produced at index $i$ (note $N_i\le Cm^2$). At fuel $t=T_i$, trial $(T_i,i)$ passes the guard and completes every \sat{} query without timeout. Prior to $(T_i,i)$, at most $T_i(\lfloor\log_2 m\rfloor+1)$ trials execute, each taking $\poly(|I|+T_i)$ steps. Thus the total running time is bounded by $(|I|+2)^{d_0}2^{A_0\cdot\mathrm{ov}(m,b_i) + B_0 f(Cm2^i)}$ for fixed constants $d_0,A_0,B_0$ \emph{simultaneously for every} $0\le i\le\lfloor\log_2 m\rfloor$, where $\mathrm{ov}(m,b)=\log^2(m+2)+b\log(2m/b)$.
-
-Taking the minimum over $0\le i\le\lfloor\log_2 m\rfloor$ defines an exponent $g_0(k)$:
-\begin{itemize}[leftmargin=1.5em]
-    \item \emph{Qualitative ($f(N)=o(N)$).} For any fixed integer $i_0\ge 0$ (and all $m\ge 2^{i_0}$),
-    \[
-        \limsup_{k\to\infty}\frac{g_0(k)}{k}
-        \;\le\; \limsup_{m\to\infty}\left(A_0\frac{\mathrm{ov}(m,\lceil m/2^{i_0}\rceil)}{m} + B_0 C 2^{i_0}\frac{f(Cm2^{i_0})}{Cm2^{i_0}}\right)
-        \;\le\; O\!\left(\frac{i_0+1}{2^{i_0}}\right) + 0.
-    \]
-    Letting $i_0\to\infty$ gives $g_0(k)/k\to 0$.
-    \item \emph{Squared $\log\log$ rate.} Suppose $f(N)=O(N(\log\log N)^2/\sqrt{\log N})$. Pick $i(m)$ with
-    \[
-        2^{i(m)} = \Theta\!\left(\frac{(\log m)^{1/4}}{\sqrt{\log\log m}}\right),
-        \quad b_{i(m)} = \Theta\!\left(\frac{m\sqrt{\log\log m}}{(\log m)^{1/4}}\right),
-        \quad N_{i(m)} = \Theta\!\left(\frac{m(\log m)^{1/4}}{\sqrt{\log\log m}}\right).
-    \]
-    Then both $b_{i(m)}\log(2m/b_{i(m)})$ and $f(N_{i(m)})$ are $O(m(\log\log m)^{3/2}/(\log m)^{1/4})$.
-    \item \emph{Single $\log\log$ rate.} Suppose $f(N)=O(N\log\log N/\sqrt{\log N})$. Pick $i(m)=\lfloor\frac{1}{4}\log_2\log_2 m\rfloor$, so $2^{i(m)}=\Theta((\log m)^{1/4})$, $b_{i(m)}=\Theta(m/(\log m)^{1/4})$, and $N_{i(m)}=\Theta(m(\log m)^{1/4})$. Both $b_{i(m)}\log(2m/b_{i(m)})$ and $f(N_{i(m)})$ are $O(m\log\log m/(\log m)^{1/4})$.
+Inconclusive trials never halt, guaranteeing soundness and completeness. When $q_i\le t$, every table, degree, bit length, and query length is bounded by a fixed polynomial in $|I|+t$, so each trial takes $\poly(|I|+t)$ steps. Fix any $0\le i\le \lfloor\log_2 m\rfloor$ and set $T_i=\max(1,q_i,\mathrm{SATcap}(N_i))$, where $\mathrm{SATcap}(N_i)=\poly(|I|,N_i)2^{f(N_i)}$ bounds $\mathcal{A}_{\mathrm{SAT}}$ on $N_i$-variable queries. Trial $(T_i,i)$ must terminate; before it, at most $T_i(\lfloor\log_2 m\rfloor+1)$ trials run, so total time is bounded by $(|I|+2)^{d_0}2^{A_0\mathrm{ov}(m,b_i)+B_0 f(Cm2^i)}$ simultaneously for every $i$, where $\mathrm{ov}(m,b)=\log^2(m+2)+b\log(2m/b)$. Minimizing over $i$ defines $g_0(k)$:
+\begin{itemize}[leftmargin=1.5em,nosep]
+    \item If $f(N)=o(N)$, fixing any $i_0\ge 0$ yields $\limsup_{k\to\infty} g_0(k)/k \le O((i_0+1)/2^{i_0}) + 0$; letting $i_0\to\infty$ gives $g_0(k)=o(k)$.
+    \item If $f(N)=O(N(\log\log N)^2/\sqrt{\log N})$, taking $2^i=\Theta((\log m)^{1/4}/\sqrt{\log\log m})$ balances both terms at $O(m(\log\log m)^{3/2}/(\log m)^{1/4})$.
+    \item If $f(N)=O(N\log\log N/\sqrt{\log N})$, taking $2^i=\Theta((\log m)^{1/4})$ balances both terms at $O(m\log\log m/(\log m)^{1/4})$.
 \end{itemize}
-Finally, for binary budget $k$ we have $|I|+2=O(n^2+\log(k+2))\le (n+2)^2(k+1)=(n+2)^2 2^{\log_2(k+1)}$. Since $\log_2(k+1)=o(k)$ and $\log_2(k+1)=O(k\log\log k/(\log k)^{1/4})$, absorbing $(k+1)^{d_0}$ into $2^{g(k)}$ yields the bound $(n+2)^d 2^{g(k)}$ for all $n$ and $k$.
+Finally, $|I|+2=O(n^2+\log(k+2))\le (n+2)^2 2^{\log_2(k+1)}$, and absorbing $(k+1)^{d_0}$ into $2^{g(k)}$ preserves all three rates.
 \end{proof}
 
-\section{Edge Bipartization}
-\label{sec:edge}
+\paragraph{\eb{}.}
+If $k\ge |E|$ (or $k\ge n^2$), return $E$. Otherwise construct $G'$ by replacing each $v\in V$ with an independent bundle of $k+1$ copies $v_1,\dots,v_{k+1}$, and each edge $e=uv\in E$ with an adjacent pair $a_e,b_e$ where $a_e$ joins all $u_i$ and $b_e$ joins all $v_j$. Then $|V(G')|=O(n^3)$. Any edge solution $D_E$ ($|D_E|\le k$) with $2$-coloring $c$ gives a vertex OCT $\{a_e:e\in D_E\}$ by coloring each $v_i$ with $c(v)$, surviving $a_e$ with $1-c(u)$, and $b_e$ with $1-c(v)$. Conversely, any vertex OCT $D_V$ ($|D_V|\le k$) leaves a surviving copy $v_{i(v)}$ per vertex; setting $D_E=\{e: a_e\in D_V\text{ or }b_e\in D_V\}$ ($|D_E|\le |D_V|\le k$) leaves a surviving length-$3$ path $v_{i(u)}$--$a_e$--$b_e$--$v_{i(v)}$ for every $e\notin D_E$, forcing opposite colors on $v_{i(u)}$ and $v_{i(v)}$. This proves the \eb{} half of Theorems~\ref{thm:main} and~\ref{thm:unconditional}.
 
-We complete the proof of Theorem~\ref{thm:main} (and Theorem~\ref{thm:unconditional}) for \eb{} via a polynomial-size reduction to vertex OCT.
+\paragraph{Proof of Theorem~\ref{thm:unconditional} (Discharging both premises).}
+Appendix~\ref{app:cut-cover} constructs a uniform deterministic polynomial-time multitape machine satisfying Theorem~\ref{thm:cut-cover}. For Premise~\ref{prem:sat}, we instantiate the \sat{} decider from CSLib Frontier's formalized width-$3$ native model-counting theorem~\cite{CSLib26}: preserving clause order and signs ensures all $N$ variables occur in padded formulas, testing positivity of the count reduces to inspecting the last output bit (least significant bit first, with \texttt{false} on empty output), and translating the native machine to our finite binary multitape model incurs only polynomial slowdown. This supplies a uniform deterministic \sat{} machine with exponent $O(N(\log\log(N+16))^2/\sqrt{\log(N+16)})$. Applying Theorem~\ref{thm:main}(ii) proves Theorem~\ref{thm:unconditional}.
 
-\begin{proof}[Reduction for \eb{}]
-Given $(G=(V,E),k)$, if $k\ge |E|$ (or $k\ge n^2$), output $E$ immediately. Otherwise, construct an undirected simple graph $G'$ as follows:
-\begin{itemize}[leftmargin=1.5em]
-    \item replace each vertex $v\in V$ by an independent bundle of $k+1$ copies $v_1,\dots,v_{k+1}$;
-    \item for each edge $e=uv\in E$, create two private vertices $a_e,b_e$ joined by an edge $a_eb_e$, make $a_e$ adjacent to all copies $u_1,\dots,u_{k+1}$, and make $b_e$ adjacent to all copies $v_1,\dots,v_{k+1}$.
-\end{itemize}
-The graph $G'$ has $n(k+1)+2|E|=O(n^3)$ vertices and is constructible in polynomial time. We verify that $G$ has an edge bipartization set of size $\le k$ if and only if $G'$ has a vertex OCT of size $\le k$:
-\begin{itemize}[leftmargin=1.5em]
-    \item \emph{Forward.} Given $D_E\subseteq E$ ($|D_E|\le k$) and a proper $2$-coloring $c$ of $G-D_E$, delete $D_V=\{a_e:e\in D_E\}$ in $G'$, color every copy $v_i$ by $c(v)$, and color each surviving private vertex $a_e$ by $1-c(u)$ and $b_e$ by $1-c(v)$ for $e=uv$.
-    \item \emph{Backward.} Given $D_V\subseteq V(G')$ ($|D_V|\le k$) and a proper $2$-coloring $c'$ of $G'-D_V$, each bundle has a surviving copy $v_{i(v)}\notin D_V$; set $c(v)=c'(v_{i(v)})$ and $D_E=\{e\in E:a_e\in D_V\text{ or }b_e\in D_V\}$. Disjointness of $\{a_e,b_e\}$ gives $|D_E|\le |D_V|\le k$, and every $e=uv\notin D_E$ preserves the length-$3$ path $v_{i(u)}$--$a_e$--$b_e$--$v_{i(v)}$, forcing $c(u)\neq c(v)$.
-\end{itemize}
-Running the vertex OCT solver on $(G',k)$ and decoding $D_E$ preserves $k$ and all asymptotic bounds (as $|V(G')|=O(n^3)$ only scales the polynomial degree $d$).
-\end{proof}
-
-\section{Discharging the Two Algorithmic Premises}
-\label{sec:discharging}
-
-We now show how both premises of Theorem~\ref{thm:main} are discharged unconditionally to establish Theorem~\ref{thm:unconditional}.
-
-\subsection{Deterministic Cubic Cut Covering}
-\label{sec:cut-cover}
-
-Adapting Koana and Kumabe~\cite[Sections~3--5]{KK26} with geometric evaluation over $\Q$, we construct a deterministic polynomial-time algorithm computing a cut-covering set of size at most $3p^3$, where $p=|S|+|T|$ and $n$ is the order of the loopless directed input graph $\vec{G}$. Call a nonterminal $v\notin S\cup T$ \emph{essential} if there exist $A\subseteq S$ and $B\subseteq T$ such that $v$ belongs to \emph{every} minimum $A$--$B$ cut (allowing terminal deletions).
-
-\paragraph{Iterative bypassing.}
-It suffices to compute, in deterministic polynomial time, a shortlist of at most $2p^3$ vertices containing every essential nonterminal. If any live nonterminal $v$ is absent from the shortlist, we \emph{bypass} $v$: add arcs $u\to w$ for all distinct $u\in N^-(v)$ and $w\in N^+(v)$, and isolate $v$. For any cut avoiding $v$, reachability among remaining vertices is unchanged; because $v$ was non-essential, every active pair $(A,B)$ has at least one minimum cut avoiding $v$, so all minimum $A$--$B$ cut values are preserved. Recomputing the shortlist after each bypass eliminates non-shortlisted nonterminals in at most $n$ rounds, leaving at most $2p^3$ live nonterminals. Together with $S\cup T$, this yields a set $Z$ of size at most $3p^3$ (even for $p=0$) containing a minimum $A$--$B$ cut for every $A\subseteq S, B\subseteq T$.
-
-\paragraph{Folded matching matrices.}
-Given a Boolean support pattern of at most $N$ rows and at most $N$ columns (indexed in $\{0,\dots,N-1\}$), choose a block width $t\ge 1$ and set $\ell=t+2N$, $K=N(t+N)+1$, and $D=K+t-1$. Expand each column $v$ into $t$ columns and each row $w$ into $\ell$ rows. Assign column $v$ the interval $I_v=\{vK,\dots,vK+K-1\}$ of $K$ consecutive indices, and assign row $w$ the interval $\{NK+w\ell,\dots,NK+(w+1)\ell-1\}$ of $\ell$ consecutive indices. For every allowed entry $(w,v)$, row index $j$ in $w$'s interval, and column offset $0\le a<t$, set the folded matrix entry to
-\[
-    2^{ja}\prod_{i\in I_v}(2^j - 2^i),
-\]
-and set all entries in disallowed blocks to $0$.
-
-\begin{lemma}[Rank of Folded Matching Matrices]
-\label{lem:fold}
-In the folded matrix above:
-\begin{enumerate}[label=(\alph*)]
-    \item Any matchable subset of columns has linearly independent expanded columns over $\Q$.
-    \item If a subpattern on $h$ original rows cannot be covered by a matching of size $h$, then its expanded rank is at most $(h-1)\ell$.
-\end{enumerate}
-\end{lemma}
-
-\begin{proof}
-Part~(b) follows from K\"onig's theorem: a vertex cover of size $\le h-1$ covers all allowed blocks using at most $h-1$ original rows and columns, each contributing at most $\ell$ (or $t<\ell$) to the rank.
-
-For~(a), suppose a matchable family of original columns has a nontrivial linear dependence among its expanded columns, involving $s\ge 1$ active original columns. For each active column $v$, its $t$ coefficients form a nonzero polynomial $g_v(X)=\bigl(\prod_{i\in I_v}(X-2^i)\bigr)q_v(X)$ with $\deg q_v<t$, so $\deg g_v\le D$. Let $h_1,\dots,h_r$ ($1\le r\le s\le N$) be a basis for $\mathrm{span}\{g_v\}$. Consider the generalized Wronskian polynomial $W(X)=\det\bigl[h_i(2^a X)\bigr]_{0\le a<r,\,1\le i\le r}$, which has degree at most $rD$. We claim $W\not\equiv 0$: by induction on $r$, for all sufficiently large powers $2^m$ the $(r-1)\times(r-1)$ minor on $h_1,\dots,h_{r-1}$ is nonzero; if $W\equiv 0$, a nontrivial combination of $h_1,\dots,h_r$ vanishing on a window $\{2^m,\dots,2^{m+r-1}\}$ would vanish on $2^{m+r}$ (as the $r$-th row lies in the span of the first $r-1$) and inductively on infinitely many powers of $2$, contradicting linear independence.
-
-Whenever a nonzero element of $\mathrm{span}\{g_v\}$ vanishes on an entire interval of length $h_0\ge N$ of consecutive powers $2^j$, every $r$-window inside that interval yields a root of $W$, contributing at least $h_0-r+1\ge h_0-N$ distinct roots. The $s$ disjoint column intervals $I_v$ (each of length $K$) therefore give $s(K-N)\le\deg W\le rD$. Since $K-N=N(t+N-1)+1$ and $D=N(t+N)+t$, if $r\le s-1$ we would get $s(K-N)>(s-1)D\ge rD$ (as $s\le N$); thus $r=s$, meaning the $g_v$ are linearly independent. Now take a matching of the $s$ active columns into $s$ distinct original rows. On each matched row interval (length $\ell$), the linear dependence forces a nonempty sum of the independent polynomials $g_v$---hence a nonzero member of their span---to vanish across all $\ell$ points, adding $\ell-N$ more roots of $W$. Summing over all $s$ column intervals and $s$ matched row intervals gives
-\[
-    s(K - N + \ell - N) \;\le\; \deg W \;\le\; sD,
-\]
-contradicting $K+\ell-2N = K+t = D+1$.
-\end{proof}
-
-\paragraph{Detecting essential vertices via triple-tensor private gains.}
-In each direction (forward from $S$, backward from $T$), form the auxiliary graph with $h=2n$ non-port rows (the $n$ originals and $n$ sink-only copies) and $N=3n$ columns (originals, copies, and $n$ ports, each connected to its original and copy). For active ports $A$ and targets $X$, let $L(X,A)$ be the row span of the folded matrix enlarged by the coordinate blocks of $X$ and of all inactive ports outside $A$. If $r(X,A)$ is the rank of the folded matrix with those columns zeroed, then $\dim L(X,A)=t(|X|+n-|A|)+r(X,A)$. Adding the coordinate block $C_y$ of $y\notin X$ increases the dimension by $\Delta(L(X,A),C_y)=t+r(X\cup\{y\},A)-r(X,A)$:
-\begin{itemize}[leftmargin=1.5em]
-    \item if $X\cup\{y\}$ is linkable from $A$, the cleared pattern has a row-covering matching, so by Lemma~\ref{lem:fold}(a) the gain is at least $t-e$, where $e=h(\ell-t)=2hN$;
-    \item if $X$ is linkable from $A$ and $X\cup\{y\}$ has a blocker smaller than $|X\cup\{y\}|$, then by Lemma~\ref{lem:fold}(b) the gain is at most $e$.
-\end{itemize}
-Furthermore, the ambient space modulo $L(\varnothing,S)$ has dimension at most $|S|t$ (by the diagonal matching).
-
-Set $t=16(n+1)(e+1)$ and form the $3$-fold tensor product of three quotient spaces: forward from $S$, backward from $T$, and forward from $S$ again, of total ambient dimension at most $(pt)^3$. Assign each vertex $v$ the tensor product $V_v$ of the coordinate blocks of its forward copy, backward copy, and original. Define the \emph{private gain} of $v$ as the drop in dimension of $\sum_w V_w$ when $V_v$ alone is removed, and shortlist all vertices whose private gain exceeds $t^3/2$. Since each private gain is bounded by $v$'s incremental contribution when adding the blocks sequentially, the sum of all private gains is at most $(pt)^3$, so at most $2p^3$ vertices are shortlisted.
-
-Conversely, let $v$ be an essential nonterminal witnessed by $(A,B)$, and fix a minimum $A$--$B$ cut $X$ (necessarily $v\in X$). In both directions $X$ is linkable, and $X\cup\{v^*\}$ is also linkable (otherwise a blocker of size $\le|X|$ would project to a minimum $A$--$B$ cut omitting $v$, contradicting essentiality). For any $w\notin X$, $X\cup\{w^*\}$ has a blocker of size $|X|$ in at least one direction (otherwise $w$ would be reachable from both $A$ and $B$ avoiding $X$). Projecting the three tensor factors further modulo $L(X,A)$ (forward), $L(X,B)$ (backward), and $L(X\setminus\{v\},A)$ (forward):
-\begin{itemize}[leftmargin=1.5em]
-    \item the image of $V_v$ has dimension at least $(t-e)^3$;
-    \item every other vertex $x\in X\setminus\{v\}$ vanishes in the third factor;
-    \item every $w\notin X$ loses all but at most $e$ dimensions in one of the first two factors, so its image has dimension at most $et^2$.
-\end{itemize}
-Hence the private gain of $v$ is at least $(t-e)^3 - n e t^2 > t^3/2$, guaranteeing that every essential nonterminal is shortlisted.
-
-Finally, all matrix dimensions and entry bit lengths are polynomial in $n$. For any integer matrix $M$, $\rank_{\Q}(M)=\deg\det(I-zM^\top M)$ (since $\ker(M^\top M)=\ker(M)$ over $\Q$ and $M^\top M$ is symmetric positive semidefinite), which is computable in deterministic polynomial time via Bird's division-free polynomial determinant. Combining the rank tests with at most $n$ bypass rounds proves Theorem~\ref{thm:cut-cover}.
-
-\subsection{\sat{} Instantiation and Proof of Theorem~\ref{thm:unconditional}}
-\label{sec:sat-discharge}
-
-To discharge Premise~\ref{prem:sat}, we instantiate the \sat{} decider from the formalized fixed-width native model-counting theorem of CSLib Frontier~\cite{CSLib26} at clause width $3$. Using an ordered CNF encoding that preserves repeated clauses and literal polarities, all $N$ variables occur in every padded query, and testing whether the count is positive reduces to reading the last output bit (in least-significant-bit-first representation, with \texttt{false} for empty output). Translating the native machine to the finite binary multitape model with polynomial-time recoding and restarts yields a uniform deterministic \sat{} decider satisfying Premise~\ref{prem:sat} with exponent
-\[
-    f(N) \;=\; O\!\left(\frac{N(\log\log(N+16))^2}{\sqrt{\log(N+16)}}\right).
-\]
-Applying Theorem~\ref{thm:main} with the deterministic cubic cut-cover machine of Section~\ref{sec:cut-cover} and this \sat{} machine immediately proves Theorem~\ref{thm:unconditional}.
-
-\section{Formal Verification in Lean 4 and Open Directions}
+\section{Lean 4 Formalization and Open Directions}
 \label{sec:lean}
 
 \paragraph{Machine-checked Lean~4 formalization.}
-Both Theorem~\ref{thm:unconditional} and Theorem~\ref{thm:main} are formally verified in Lean~4 (toolchain \texttt{v4.37.0-rc1}, mathlib revision \texttt{31ce06ea}, CSLib Frontier revision \texttt{225558fa}):
-\begin{itemize}[leftmargin=1.5em]
+Both Theorems~\ref{thm:unconditional} and~\ref{thm:main} are formalized in Lean~4 (\texttt{v4.37.0-rc1}, mathlib \texttt{31ce06ea}, CSLib Frontier \texttt{225558fa}):
+\begin{itemize}[leftmargin=1.5em,nosep]
     \item \emph{Unconditional theorems} (\texttt{OCT/Unconditional.lean}):\\ \texttt{OCT.vertex\_subexponential} and \texttt{OCT.edge\_subexponential} prove Theorem~\ref{thm:unconditional} with \emph{zero algorithmic hypotheses}.
     \item \emph{Conditional transfer theorems} (\texttt{OCT/Result.lean}):\\ \texttt{OCT.Tape.vertex\_time} and \texttt{OCT.Tape.edge\_time} prove Theorem~\ref{thm:main}, including the sharper single-$\log\log k$ bound.
-    \item Running time counts exact transitions until first halt (\texttt{Clock.First}) of a finite deterministic multitape Turing machine (\texttt{OracleMachine.Program}); the halting bit equals the decision, and the emitted tape decodes to a certified deletion set and $2$-coloring (or edge set) verified against mathlib's \texttt{SimpleGraph.induce}, \texttt{deleteEdges}, and \texttt{IsBipartite}.
-    \item \texttt{OCT.lean} checks at elaboration time that all exported theorems depend solely on Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}s or custom axioms, and the exported theorems pass standalone replay in \texttt{leanchecker}.
-    \item For modularity, the formalization uses finite-field signed walk-count hashing for matching isolation (\texttt{OCT/Isolation.lean}), recomputes bordered minors via Bird's determinant for column selection (\texttt{OCT/TapeSelection.lean}), uses a carry-save column counter (\texttt{OCT/Counter.lean}, $23$ variables per vertex of $T$), and employs capped arithmetic in the preflight guard (\texttt{OCT/TapeGuard.lean}).
+    \item Running time counts exact transitions until first halt (\texttt{Clock.First}) of a finite deterministic multitape Turing machine (\texttt{OracleMachine.Program}); the halting bit is the decision, and the emitted tape decodes to a certified solution verified against mathlib's \texttt{SimpleGraph.induce}, \texttt{deleteEdges}, and \texttt{IsBipartite}.
+    \item \texttt{OCT.lean} verifies at compile time that all exported theorems use only Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}s or custom axioms, and the exported bundle passes standalone \texttt{leanchecker} replay.
+    \item Lean modules use finite-field walk-count hashing for isolation (\texttt{OCT/Isolation.lean}), Bird's determinant for bordered-minor column selection (\texttt{OCT/TapeSelection.lean}), a carry-save counter (\texttt{OCT/Counter.lean}, $23$ variables per vertex of $T$), and capped preflight guards (\texttt{OCT/TapeGuard.lean}).
 \end{itemize}
 
 \paragraph{Open problem: \ioct{}.}
-The third problem of~\cite[Section~13]{KPSXZ26}---\ioct{}, requiring the deleted vertex set $D$ to be an independent set---remains open. Although the \sat{} encoding in Section~\ref{sec:sat} adapts immediately by adding $(\neg d_u\lor\neg d_v)$ for edges inside $T=W\cup J$, two fundamental obstacles separate it from unrestricted OCT:
-\begin{enumerate}[leftmargin=1.5em]
-    \item Even with $(K,c)$ fixed on $W$, the compatibility relation across edges of the bipartite graph $H=G-W$ for states $(f=0,X,f=1)$ forbids $(0,1),(1,0)$, and $(X,X)$, which is isomorphic to the $6$-cycle $C_6$. Its list-homomorphism problem is NP-complete rather than a submodular cut problem.
-    \item An optimal independent separator $X\subseteq V(H)$ need not be a minimum $P$--$Q$ cut (nor the closest one), so cut covering for minimum cuts and Lemma~\ref{lem:extra-path} do not apply directly.
-\end{enumerate}
-Resolving whether \emph{independent $(s,t)$-separator in a bipartite graph}, parameterized by separator size $k$, admits a $2^{o(k)}n^{O(1)}$-time algorithm under subexponential \sat{} is a clean intermediate milestone toward \ioct{}.
+The third problem of~\cite[Section~13]{KPSXZ26}---\ioct{}, requiring the deleted vertices to form an independent set---remains open. While the \sat{} encoding in Section~\ref{sec:cover-sat} readily accommodates independence inside $T=W\cup J$ via clauses $(\neg d_u\lor\neg d_v)$, two structural barriers arise: (1) even with $(K,c)$ fixed on $W$, the bipartite compatibility relation on $(f=0,X,f=1)$ is isomorphic to $C_6$, whose list-homomorphism problem is NP-complete; and (2) an optimal independent separator in $H$ need not be a minimum $P$--$Q$ cut (nor the closest one). Deciding whether \emph{independent $(s,t)$-separator in a bipartite graph}, parameterized by cut size $k$, admits a $2^{o(k)}n^{O(1)}$-time algorithm from $2^{o(N)}$ \sat{} is a clean intermediate milestone.
 
 \begin{thebibliography}{9}
 
@@ -677,13 +415,13 @@ CSLib Frontier.
 \bibitem{FGT16}
 Stephen Fenner, Rohit Gurjar, and Thomas Thierauf.
 \newblock Bipartite perfect matching is in quasi-NC.
-\newblock In \emph{Proceedings of the 48th Annual ACM Symposium on Theory of Computing (STOC 2016)}, pages 754--763, 2016.
+\newblock In \emph{STOC 2016}, pages 754--763, 2016.
 \newblock \href{https://arxiv.org/abs/1601.06319}{arXiv:1601.06319}.
 
 \bibitem{GLMP+25}
 Rohit Gurjar, Daniel Lokshtanov, Pranabendu Misra, Fahad Panolan, Saket Saurabh, and Meirav Zehavi.
 \newblock Quasipolynomial-time deterministic kernelization and (gammoid) representation.
-\newblock In \emph{50th International Symposium on Mathematical Foundations of Computer Science (MFCS 2025)}, LIPIcs vol.~345, pages 54:1--54:17, 2025.
+\newblock In \emph{MFCS 2025}, LIPIcs vol.~345, pages 54:1--54:17, 2025.
 \newblock \href{https://doi.org/10.4230/LIPIcs.MFCS.2025.54}{doi:10.4230/LIPIcs.MFCS.2025.54}.
 
 \bibitem{KK26}
@@ -715,5 +453,53 @@ Bruce Reed, Kaleigh Smith, and Adrian Vetta.
 \newblock \emph{Operations Research Letters}, 32(4):299--301, 2004.
 
 \end{thebibliography}
+
+\appendix
+
+\section{Deterministic Matrix Labeling (Proof of Lemma~\ref{lem:labeling})}
+\label{app:isolation}
+
+We construct a list of $K=L^{O(\log L)}$ nonnegative integer weight functions $w_0,\dots,w_{K-1}$ on $K_{L,L}$, each bounded by $L^{O(\log L)}$, isolating a unique minimum-weight perfect matching in every matchable subgraph $H_0\subseteq K_{L,L}$ (smaller $s\times s$ submatrices pad with $L-s$ forced disjoint edges).
+
+\paragraph{Girth doubling.}
+Maintain a lexicographic tuple of edge weights and let $H_{\mathrm{opt}}\subseteq H_0$ be the union of all lexicographically minimum perfect matchings. Initially $H_{\mathrm{opt}}$ has girth $>\ell=2$. Suppose $H_{\mathrm{opt}}$ has girth $>\ell$ (with $\ell\ge 2$ even). Any simple cycle $C$ of length $\le 2\ell$ in $H_{\mathrm{opt}}$ is divided by four vertices $(v_1,v_2,v_3,v_4)$ (allowing repeats) into four paths of length $\le \ell/2$. Since two distinct paths of length $\le\ell/2$ between the same endpoints would yield a cycle of length $\le\ell$, $(v_1,v_2,v_3,v_4)$ uniquely determines $C$, so $H_{\mathrm{opt}}$ has at most $(2L)^4=16L^4$ simple cycles of length $\le 2\ell$.
+
+Index the edges of $K_{L,L}$ by $0,\dots,L^2-1$. Around any simple cycle $C$, the alternating sum $\Delta(C)=\sum_{e\in C}\pm 2^{\mathrm{idx}(e)}$ is nonzero (its largest power of two dominates) with $1\le |\Delta(C)|<2^{L^2}$. The product of $|\Delta(C)|$ over all cycles of length $\le 2\ell$ in $H_{\mathrm{opt}}$ is $<2^{16L^6}$. Since the product of the first $s=100(L+1)^6$ primes exceeds $2^s>2^{16L^6}$, some prime $p$ among them divides no $\Delta(C)$.
+
+Append the weight coordinate $e\mapsto(2^{\mathrm{idx}(e)}\bmod p)$. The new optimal support $H'_{\mathrm{opt}}$ is a subgraph of $H_{\mathrm{opt}}$, and every simple cycle $C$ in $H'_{\mathrm{opt}}$ must have zero alternating weight vector in every coordinate: otherwise, summing one optimal matching per edge of $C$ gives a $|C|$-regular bipartite multigraph $\mathcal{M}$; adding $\pm 1$ alternately along $C$ in either direction produces nonnegative $|C|$-regular bipartite multigraphs that decompose into $|C|$ perfect matchings by Hall's theorem, one of which lowers the total weight, contradicting optimality. Because $p\nmid\Delta(C)$, no cycle of length $\le 2\ell$ survives, so $H'_{\mathrm{opt}}$ has girth $>2\ell$.
+
+After $r=\lceil\log_2 L\rceil$ rounds, no cycle remains and the optimal matching is unique. Enumerating all $K=s^r=L^{O(\log L)}$ sequences of $r$ primes from the first $s$ primes and packing weights in base $R=Lp_{\max}+1=O(L^7\log L)$ gives $K$ weight functions bounded by $R^r=L^{O(\log L)}$ in $L^{O(\log L)}$ bit operations.
+
+\paragraph{Interpolation and evaluation.}
+Put $a_j(e)=2^{w_j(e)}$ at allowed positions $e$ for $j\in\{0,\dots,K-1\}$. A unique minimum matching makes the determinant congruent to $\pm 2^{w^*}\pmod{2^{w^*+1}}$, hence nonzero. Interpolate each allowed entry across $j=0,\dots,K-1$ by a degree-$(K-1)$ polynomial in $t$, and multiply the entire matrix by $K!$ to clear denominators $\pm j!(K-1-j)!\mid K!$. This gives an integer polynomial matrix $P(t)$ of degree $<K$ and coefficient bit length $L^{O(\log L)}$ in which every matchable square minor is a nonzero polynomial $Q(t)\in\Z[t]$. Let $M\ge 1$ bound the $\ell_1$ norms of all entry coefficient vectors, and set $t_0=2+L!M^L$. Any $s\times s$ minor $Q(t)=\sum_{d=0}^D c_d t^d$ ($s\le L$, $c_D\neq 0$) satisfies $\|Q\|_1\le s!M^s\le L!M^L<t_0$, so $|\sum_{d<D}c_d t_0^d|\le \|Q\|_1 t_0^{D-1}<t_0^D\le |c_D|t_0^D$, hence $Q(t_0)\neq 0$. Evaluating $P(t_0)$ produces $L^{O(\log L)}$-bit integers in $L^{O(\log L)}$ bit operations. \qed
+
+\section{Deterministic Cubic Cut Covering (Proof of Theorem~\ref{thm:cut-cover})}
+\label{app:cut-cover}
+
+We adapt~\cite[Sections~3--5]{KK26} using geometric evaluation over $\Q$. Let $\vec{G}$ have $n$ vertices, disjoint terminal sets $S,T$, and $p=|S|+|T|$. Call a nonterminal $v\notin S\cup T$ \emph{essential} if some $A\subseteq S, B\subseteq T$ force $v$ into every minimum $A$--$B$ cut (allowing terminal deletions).
+
+\paragraph{Iterative bypassing.}
+It suffices to compute in deterministic polynomial time a shortlist of at most $2p^3$ vertices containing every essential nonterminal. While any live nonterminal $v$ is absent from the shortlist, \emph{bypass} $v$ (add $u\to w$ for all distinct $u\in N^-(v), w\in N^+(v)$, and isolate $v$). Since every active pair $(A,B)$ has a minimum cut avoiding $v$, bypassing preserves all minimum cut values. Recomputing the shortlist after each bypass terminates within $n$ rounds with at most $2p^3$ live nonterminals; adding $S\cup T$ yields $Z$ with $|Z|\le 3p^3$ (including $p=0$).
+
+\paragraph{Folded matching matrices.}
+For a support pattern of at most $N$ rows and $N$ columns (indexed in $\{0,\dots,N-1\}$) and block width $t\ge 1$, set $\ell=t+2N$, $K=N(t+N)+1$, and $D=K+t-1$. Expand each column $v$ into $t$ columns with index interval $I_v=\{vK,\dots,vK+K-1\}$, and each row $w$ into $\ell$ rows with interval $\{NK+w\ell,\dots,NK+(w+1)\ell-1\}$. In each allowed block $(w,v)$, set entry $(j,a)$ ($0\le a<t$) to $2^{ja}\prod_{i\in I_v}(2^j-2^i)$, and set disallowed blocks to $0$.
+
+\begin{lemma}[Folded Rank Bounds]
+\label{lem:fold}
+In the folded matrix: (a)~any matchable family of columns has $\Q$-linearly independent expanded columns; (b)~if $h$ original rows have no matching of size $h$, their expanded rank is at most $(h-1)\ell$.
+\end{lemma}
+
+\begin{proof}
+Part~(b) follows from a K\"onig vertex cover of size $\le h-1$ (each covered original row or column contributes $\le\ell$ to the rank). For~(a), suppose $s\ge 1$ matchable original columns have a nontrivial dependence. Each active column $v$ yields a nonzero polynomial $g_v(X)=\bigl(\prod_{i\in I_v}(X-2^i)\bigr)q_v(X)$ with $\deg q_v<t$ and $\deg g_v\le D$. Let $h_1,\dots,h_r$ ($r\le s\le N$) span $\{g_v\}$ and set $W(X)=\det[h_i(2^a X)]_{0\le a<r,\,1\le i\le r}$ ($\deg W\le rD$). By induction on $r$, $W\not\equiv 0$: for large $m$, the $(r-1)\times(r-1)$ leading minor at $2^m$ is nonzero, so $W\equiv 0$ would force a nontrivial combination of $h_1,\dots,h_r$ vanishing on $\{2^m,\dots,2^{m+r-1}\}$ to vanish on all subsequent powers of $2$, contradicting independence.
+
+Whenever a nonzero member of $\mathrm{span}\{g_v\}$ vanishes on $h_0\ge N$ consecutive powers $2^j$, each $r$-window inside gives a root of $W$ ($\ge h_0-N$ distinct roots). The $s$ column intervals $I_v$ give $s(K-N)\le rD$, forcing $r=s$ since $D>s(t+N-1)$. On each of $s$ matched row intervals (length $\ell$), the dependence makes a nonempty combination of the independent $g_v$ vanish across $\ell$ points, adding $\ell-N$ more roots. Thus $s(K+\ell-2N)\le sD$, contradicting $K+\ell-2N=D+1$.
+\end{proof}
+
+\paragraph{Triple-tensor private-gain detection.}
+In each direction (forward from $S$, backward from $T$), form the pattern with $h=2n$ non-port rows (originals and sink-only copies) and $N=3n$ columns (originals, copies, and $n$ ports). For active ports $A$ and targets $X$, let $L(X,A)$ be the row span of the folded matrix plus the coordinate blocks of $X$ and of ports outside $A$; with $r(X,A)$ the rank after zeroing those columns, $\dim L(X,A)=t(|X|+n-|A|)+r(X,A)$. Adding block $C_y$ ($y\notin X$) gains $t+r(X\cup\{y\},A)-r(X,A)$ dimensions: at least $t-e$ (where $e=h(\ell-t)=2hN$) when $X\cup\{y\}$ is linkable by Lemma~\ref{lem:fold}(a), and at most $e$ when $X$ is linkable and $X\cup\{y\}$ has a blocker of size $<|X\cup\{y\}|$ by Lemma~\ref{lem:fold}(b). The quotient modulo $L(\varnothing,S)$ has dimension at most $|S|t$.
+
+Take $t=16(n+1)(e+1)$ and form the $3$-fold tensor product of three quotients (forward from $S$, backward from $T$, forward from $S$), of ambient dimension $\le(pt)^3$. Assign vertex $v$ the tensor product $V_v$ of the coordinate blocks of its forward copy, backward copy, and original, and shortlist vertices whose \emph{private gain} $\dim(\sum_w V_w)-\dim(\sum_{w\neq v}V_w)$ exceeds $t^3/2$. Because private gains sum to at most $(pt)^3$, at most $2p^3$ vertices are shortlisted.
+
+If $v$ is essential for $(A,B)$ with minimum cut $X\ni v$, then in both directions $X$ and $X\cup\{v^*\}$ are linkable (otherwise a blocker of size $\le|X|$ projects to a minimum cut omitting $v$), whereas every $w\notin X$ has a blocker of size $|X|$ for $X\cup\{w^*\}$ in at least one direction. Projecting the three factors modulo $L(X,A)$, $L(X,B)$, and $L(X\setminus\{v\},A)$ leaves $V_v$ with dimension $\ge(t-e)^3$, kills every $x\in X\setminus\{v\}$ in the third factor, and leaves every $w\notin X$ with dimension $\le et^2$. Thus $v$'s private gain is at least $(t-e)^3-net^2>t^3/2$, so $v$ is shortlisted. All matrices have polynomial dimensions and bit lengths, and $\rank_{\Q}(M)=\deg\det(I-zM^\top M)$ is computed in deterministic polynomial time via Bird's determinant, completing Theorem~\ref{thm:cut-cover}. \qed
 
 \end{document}
