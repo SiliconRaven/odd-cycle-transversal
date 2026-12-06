@@ -313,4 +313,108 @@ theorem build_count [Nonempty S] [Nonempty T] (aa : U → S → List ℤ)
   simp only [Fintype.card_prod]
   exact Nat.mul_le_mul (Scan.degree_mono S hl) (Scan.degree_mono T hl)
 
+
+/-- A bound on the actual dense lists, including their zero padding. -/
+def Fits (A : List ℤ) (d B : ℕ) : Prop :=
+  A.length ≤ d+1 ∧ ∀ k, |Dense.get A k| ≤ (2:ℤ)^B
+
+theorem Fits.of_rep {A : List ℤ} {p : P} (len : A.length ≤ d+1)
+    (rep : Dense.Rep A p) (h : Small p d B) : Fits A d B :=
+  ⟨len,fun k => (rep.coeff k) ▸ h.2 k⟩
+
+theorem Fits.mono {A : List ℤ} {d' B' : ℕ}
+    (h : Fits A d B) (hd : d ≤ d') (hb : B ≤ B') : Fits A d' B' :=
+  ⟨h.1.trans (Nat.succ_le_succ hd),
+    fun k => (h.2 k).trans (pow_le_pow_right₀ (by decide) hb)⟩
+
+/-- This includes all partial accumulators of the convolution, irrespective
+of the order of summation. The singleton subsets bound the products. -/
+theorem Fits.conv_partial {A C : List ℤ} (hA : Fits A d B) (hC : Fits C d B)
+    {k : ℕ} (hk : k ≤ d) (I : Finset ℕ) (hi : I ⊆ Finset.range (k+1)) :
+    |∑ i ∈ I, Dense.get A i * Dense.get C (k-i)| ≤ (2:ℤ)^(B+B+d) := by
+  apply Small.sum_abs
+  · have h := Finset.card_le_card hi
+    rw [Finset.card_range] at h
+    exact h.trans ((Nat.succ_le_succ hk).trans Nat.lt_two_pow_self)
+  · intro i _
+    rw [abs_mul,pow_add]
+    exact mul_le_mul (hA.2 i) (hC.2 (k-i)) (abs_nonneg _) (pow_nonneg (by decide) _)
+
+/-- All operands of the two products and addition in a call to cell, using
+the real table of depth j. Allowing every duplicate-free sublist bounds
+the accumulator after any number of steps as well as the full result. -/
+theorem build_intermediates (a : U → S → P) (b : U → T → P)
+    (ha : ∀ u i, Small (a u i) d B) (hb : ∀ u i, Small (b u i) d B)
+    (aa : U → S → List ℤ) (bb : U → T → List ℤ)
+    (ra : ∀ u i, Dense.Rep (aa u i) (a u i)) (rb : ∀ u i, Dense.Rep (bb u i) (b u i))
+    (la : ∀ u i, (aa u i).length ≤ d+1) (lb : ∀ u i, (bb u i).length ≤ d+1)
+    (u : U) (us : List U) (r : Row S T (j+1)) (i : Index S T j)
+    (is : List (Index S T j)) (nd : is.Nodup) :
+    let cc := read (build d aa bb j us).1
+    let ab := Dense.mul (d+d) (aa u i.1) (bb u i.2.1)
+    let abc := Dense.mul (deg d (j+1)) ab (cc i.2.2)
+    let good := fun A => Fits A (deg d (j+1)) (budget d B (j+1))
+    good (aa u i.1) ∧ good (bb u i.2.1) ∧ good (cc i.2.2) ∧ good ab ∧ good abc ∧
+      good (cell d (aa u) (bb u) cc r is).1 := by
+  have hc := coeff_small a b ha hb j us
+  have rc := build_rep a b ha hb aa bb ra rb j us
+  have hab := (ha u i.1).mul (hb u i.2.1)
+  have eq : d+d+deg d j = deg d (j+1) := by simp [deg,Nat.succ_mul,add_comm]
+  have habc := hab.mul (hc i.2.2)
+  rw [eq] at habc
+  have rab := (ra u i.1).mul (rb u i.2.1) hab.1
+  have rabc := rab.mul (rc i.2.2) habc.1
+  have hbits := bits_step (Fintype.card S) (Fintype.card T) d B j
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · exact (Fits.of_rep (la _ _) (ra _ _) (ha _ _)).mono (by omega) (by omega)
+  · exact (Fits.of_rep (lb _ _) (rb _ _) (hb _ _)).mono (by omega) (by omega)
+  · exact (Fits.of_rep (build_slots aa bb j us _) (rc _) (hc _)).mono (by omega) (by omega)
+  · exact (Fits.of_rep (by simp [Dense.mul]) rab hab).mono (by omega) (by omega)
+  · exact (Fits.of_rep (by simp [Dense.mul]) rabc habc).mono le_rfl (by omega)
+  · exact Fits.of_rep (cell_resources _ _ _ _ _).1
+      (cell_rep _ _ _ (ha u) (hb u) hc _ _ _ (ra u) (rb u) rc r is nd)
+      (partial_small _ _ _ (ha u) (hb u) hc r _)
+
+theorem deg_mono (d : ℕ) : Monotone (deg d) := fun _ _ h => Nat.mul_le_mul_right _ h
+
+theorem bits_mono (s t d b : ℕ) : Monotone (bits s t d b) := by
+  intro i j h
+  exact Nat.mul_le_mul h (by have := deg_mono d h; omega)
+
+/-- At depth j the table enumerates its rows. Every positive depth also
+enumerates the preceding rows to generate input triples. -/
+def scans (S T : Type) [Fintype S] [Fintype T] [DecidableEq S] [DecidableEq T]
+    (j : ℕ) :=
+  ∑ l ∈ Finset.range j, (Scan.candidates S l + Scan.candidates T l)
+
+def buildScans (S T : Type) [Fintype S] [Fintype T] [DecidableEq S] [DecidableEq T] :
+    ℕ → List U → ℕ
+  | 0, _ => scans S T 0
+  | j+1, [] => scans S T (j+1)
+  | j+1, _::us => buildScans S T j us + scans S T j + scans S T (j+1)
+
+omit [LinearOrder S] [LinearOrder T] in
+theorem buildScans_le [Nonempty S] [Nonempty T] (j : ℕ) (us : List U) :
+    buildScans S T j us ≤
+      (2*j+1) * (j * (Fintype.card (Row S T j) * (Fintype.card S + Fintype.card T))) := by
+  have bound : ∀ l ≤ j, ∀ vs : List U, buildScans S T l vs ≤ (2*l+1) * scans S T j := by
+    intro l
+    induction l with
+    | zero => simp [buildScans,scans]
+    | succ l ih =>
+      intro h vs
+      have sub (m : ℕ) (hm : m ≤ j) : scans S T m ≤ scans S T j :=
+        Finset.sum_le_sum_of_subset (Finset.range_mono hm)
+      have h₁ := sub l (by omega)
+      have h₂ := sub (l+1) h
+      have eq : (2*(l+1)+1) * scans S T j =
+          (2*l+1) * scans S T j + scans S T j + scans S T j := by ring
+      cases vs with
+      | nil => rw [buildScans,eq]; omega
+      | cons v vs =>
+        have hp := ih (by omega) vs
+        rw [buildScans,eq]
+        omega
+  exact (bound j le_rfl us).trans (Nat.mul_le_mul_left _ (Scan.row_candidates_total S T j))
+
 end OCT.Coefficients
