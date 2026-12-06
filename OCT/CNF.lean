@@ -21,7 +21,7 @@ variable (G : Instance T H) [DecidableEq H] [DecidableRel G.outside]
 private def grow (s : Finset H) : Finset H :=
   s ∪ G.h.toFinset.filter (fun y => ∃ x ∈ s, G.outside x y ∨ G.outside y x)
 
-private def ball (v : H) : Nat → Finset H
+def ball (v : H) : Nat → Finset H
   | 0 => {v}
   | i + 1 => grow G (ball v i)
 
@@ -200,7 +200,7 @@ private theorem bad_iff (allH : ∀ v, v ∈ G.h) (u w : T) (i j : Bool) :
         (i == G.base v) ≠ (j == G.base z) := by
   simp [bad, List.any_eq_true, allH, mem_component G allH]
 
-private def pairs : List ((T × Bool) × (T × Bool)) :=
+def pairs : List ((T × Bool) × (T × Bool)) :=
   let l := G.w ×ˢ [false, true]
   l ×ˢ l
 
@@ -364,6 +364,13 @@ theorem region_all (allT : ∀ u, u ∈ G.w) (allH : ∀ v, v ∈ G.h) :
     · exact List.mem_append_right _ (List.mem_map.mpr
         ⟨v, (mem_select _ _ _).mpr (allH _), rfl⟩)
   · exact fun v => (mem_select _ _ _).mpr (allH v)
+
+theorem region_h_length : (region G J).h.length ≤ G.h.length := by
+  have aux (xs : List H) : (select (· ∉ J) xs).length ≤ xs.length := by
+    induction xs with
+    | nil => exact le_refl _
+    | cons x xs ih => by_cases h : x ∈ J <;> simp [select, h] <;> omega
+  exact aux _
 
 theorem region_length (allH : ∀ v, v ∈ G.h) (nd : G.h.Nodup) :
     (region G J).w.length = G.w.length + J.card := by
