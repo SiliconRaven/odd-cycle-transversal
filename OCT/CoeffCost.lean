@@ -367,4 +367,75 @@ theorem multiply_ticks (f : Frame) (hd : d ≤ f.degree) :
       BitWork.word f.width + 2 * BitWork.word f.width := by omega
     _ = _ := by ring
 
+/-- A failed lookup traverses the whole list. A successful one may stop
+earlier, but is charged the same per-key comparison. -/
+def readCount {A : Type} [DecidableEq A] : Table A → A → List ℤ × ℕ
+  | [], _ => ([0],0)
+  | (k,v)::rest, r =>
+    if r = k then (v,1) else
+      let ans := readCount rest r
+      (ans.1,ans.2+1)
+
+theorem readCount_spec {A : Type} [DecidableEq A] (xs : Table A) (r : A) :
+    (readCount xs r).1 = read xs r ∧ (readCount xs r).2 ≤ xs.length := by
+  induction xs with
+  | nil => simp [readCount,Coefficients.read]
+  | cons kv xs ih =>
+    rcases kv with ⟨k,v⟩
+    by_cases h : r = k <;> simp [readCount,Coefficients.read,h,ih.1,ih.2]
+
+theorem lookup_charge (aa : U → S → List ℤ) (bb : U → T → List ℤ)
+    {l : ℕ} (hl : l ≤ j) (us : List U) (r : Row S T l) :
+    let f := frame U S T w d B j
+    let ans := readCount (build d aa bb l us).1 r
+    ans.2 * f.key + ans.1.length ≤ (f.entries+1) * (f.key+(f.degree+1)) := by
+  let f := frame U S T w d B j
+  obtain ⟨h,hc⟩ := readCount_spec (build d aa bb l us).1 r
+  have hsize := (build_resources (d := d) aa bb l us f.rows
+    (fun m hm => rows_le (hm.trans hl))).1
+  have hn : (readCount (build d aa bb l us).1 r).2 ≤ f.entries := by
+    rw [hsize] at hc
+    exact (hc.trans (rows_le hl)).trans (Nat.le_add_left _ _)
+  have hb : (readCount (build d aa bb l us).1 r).1.length ≤ f.degree+1 := by
+    rw [h]
+    exact (build_slots aa bb l us r).trans
+      (Nat.succ_le_succ ((deg_mono d hl).trans (Nat.le_add_left _ _)))
+  calc
+    _ ≤ f.entries * f.key + (f.degree+1) := Nat.add_le_add (Nat.mul_le_mul_right _ hn) hb
+    _ ≤ (f.entries+1) * (f.key+(f.degree+1)) := by
+      rw [Nat.add_mul,Nat.mul_add,one_mul]; omega
+
+/-- Charging each list quadratically also covers insertion or linear
+deduplication performed as the list grows. -/
+private theorem scans_sq (v : ℕ → ℕ) (l n : ℕ) (h : (∑ i ∈ Finset.range l, v i) ≤ n) :
+    (∑ i ∈ Finset.range l, (v i)^2) ≤ n^2 :=
+  (Finset.sum_sq_le_sq_sum_of_nonneg (fun _ _ => Nat.zero_le _)).trans (Nat.pow_le_pow_left h 2)
+
+omit [Nonempty S] [Nonempty T] in
+theorem preparation_charge (f : Frame) (l : ℕ) :
+    ((Fintype.card S+1)^2 + (Fintype.card T+1)^2 +
+      ((Scan.rowList S T l).length+1)^2 + ((inputs S T l).length+1)^2 +
+      (∑ i ∈ Finset.range l, ((Scan.candidates S i+1)^2 + (Scan.candidates T i+1)^2))) *
+        (f.key+(f.degree+1)) ≤ prepare f S T l := by
+  let n := listTotal S T l
+  have e : n = 1 + l + Fintype.card S + Fintype.card T + (Scan.rowList S T l).length +
+      (inputs S T l).length + (∑ i ∈ Finset.range l, Scan.candidates S i) +
+        (∑ i ∈ Finset.range l, Scan.candidates T i) := by
+    simp only [n,listTotal,scans,Finset.sum_add_distrib,Nat.add_assoc]
+  have h₁ := Nat.pow_le_pow_left (show Fintype.card S+1 ≤ n by omega) 2
+  have h₂ := Nat.pow_le_pow_left (show Fintype.card T+1 ≤ n by omega) 2
+  have h₃ := Nat.pow_le_pow_left (show (Scan.rowList S T l).length+1 ≤ n by omega) 2
+  have h₄ := Nat.pow_le_pow_left (show (inputs S T l).length+1 ≤ n by omega) 2
+  have h₅ := scans_sq (fun i => Scan.candidates S i + 1) l n (by
+    rw [Finset.sum_add_distrib]; simp only [Finset.sum_const,Finset.card_range,smul_eq_mul,mul_one]
+    omega)
+  have h₆ := scans_sq (fun i => Scan.candidates T i + 1) l n (by
+    rw [Finset.sum_add_distrib]; simp only [Finset.sum_const,Finset.card_range,smul_eq_mul,mul_one]
+    omega)
+  unfold prepare
+  rw [Finset.sum_add_distrib]
+  apply Nat.mul_le_mul_right
+  change _ ≤ 16*n^2
+  omega
+
 end OCT.CoeffCost
