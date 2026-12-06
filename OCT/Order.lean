@@ -56,4 +56,48 @@ theorem atZero_compare {f g d : Polynomial ℚ} (hd : d ≠ 0) :
   simp [hf, hg]
   omega
 
+/-- Embedding the numerator polynomials used by the algorithm. -/
+noncomputable def toRatFunc : Polynomial ℤ →+* RatFunc ℚ :=
+  (algebraMap (Polynomial ℚ) (RatFunc ℚ)).comp
+    (Polynomial.mapRingHom (Int.castRingHom ℚ))
+
+theorem toRatFunc_injective : Function.Injective toRatFunc :=
+  (RatFunc.algebraMap_injective ℚ).comp (Polynomial.map_injective _ Int.cast_injective)
+
+@[simp] theorem toRatFunc_C (a : ℤ) : toRatFunc (Polynomial.C a) = (a : RatFunc ℚ) := by
+  simp [toRatFunc]
+
+@[simp] theorem toRatFunc_X : toRatFunc Polynomial.X = RatFunc.X := by
+  simp [toRatFunc]
+
+theorem atZero_integerPoly {f : Polynomial ℤ} (hf : f ≠ 0) :
+    atZero (toRatFunc f) = WithZero.exp (-(f.natTrailingDegree : ℤ)) := by
+  have hg : f.map (Int.castRingHom ℚ) ≠ 0 :=
+    (map_ne_zero_iff (Polynomial.mapRingHom _) (Polynomial.map_injective _ Int.cast_injective)).mpr hf
+  change atZero (algebraMap _ (RatFunc ℚ) (f.map (Int.castRingHom ℚ))) = _
+  rw [atZero_poly hg, Polynomial.natTrailingDegree_eq_support_min' hf,
+    Polynomial.natTrailingDegree_eq_support_min' hg]
+  simp only [Polynomial.support_map_of_injective f (f := Int.castRingHom ℚ) Int.cast_injective]
+
+theorem atZero_integerCompare (f g : Polynomial ℤ) :
+    atZero (toRatFunc f) ≤ atZero (toRatFunc g) ↔
+      f = 0 ∨ (g ≠ 0 ∧ g.natTrailingDegree ≤ f.natTrailingDegree) := by
+  by_cases hf : f = 0
+  · simp [hf]
+  by_cases hg : g = 0
+  · simp [atZero_integerPoly hf, hg, hf]
+  simp [hf, hg, atZero_integerPoly hf, atZero_integerPoly hg]
+
+theorem atZero_compare_lt (p q : Polynomial ℤ) (hp : p ≠ 0) (hq : q ≠ 0) :
+    atZero (toRatFunc p) < atZero (toRatFunc q) ↔
+      q.natTrailingDegree < p.natTrailingDegree := by
+  simp [atZero_integerPoly hp, atZero_integerPoly hq]
+
+theorem atZero_integerUnit {f : Polynomial ℤ} (he : f.eval 0 ≠ 0) :
+    atZero (toRatFunc f) = 1 := by
+  have hf : f ≠ 0 := fun h => he (by simp [h])
+  have hd : f.natTrailingDegree = 0 :=
+    Polynomial.natTrailingDegree_eq_zero.mpr (.inr (by rwa [Polynomial.coeff_zero_eq_eval_zero]))
+  simp [atZero_integerPoly hf, hd]
+
 end OCT
