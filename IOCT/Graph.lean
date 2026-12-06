@@ -1,4 +1,4 @@
-import IOCT.Basic
+import IOCT.Anchor
 import IOCT.Selector
 
 /-!
@@ -19,29 +19,10 @@ variable {r h : ℕ} {C : Conflict r h} {c : Vtx r h → Option Bool}
 private theorem diff (hc : Colored (graph C) c) {u v : Vtx r h}
     (e : edge C u v) : c u ≠ c v := hc u v (Or.inl e)
 
-private theorem triangle :
-    ∀ a b d : Option Bool, a ≠ none → a ≠ b → a ≠ d → b ≠ d → b = none ∨ d = none := by
-  decide
-
 theorem anchor (hc : Colored (graph C) c) (hk : (rare c).card ≤ budget r h) :
-    c z = none := by
-  by_contra hn
-  have hp (a : Fin (budget r h + 1)) : ∃ b, c (pad a b) = none := by
-    have e₀ : c z ≠ c (pad a false) := diff hc trivial
-    have e₁ : c z ≠ c (pad a true) := diff hc trivial
-    have e₂ : c (pad a false) ≠ c (pad a true) := diff hc ⟨rfl, by decide⟩
-    rcases triangle _ _ _ hn e₀ e₁ e₂ with h₀ | h₁
-    · exact ⟨false,h₀⟩
-    · exact ⟨true,h₁⟩
-  choose b hb using hp
-  let m (a : Fin (budget r h + 1)) : ↥(rare c) :=
-    ⟨pad a (b a), Finset.mem_filter.mpr ⟨Finset.mem_univ _,hb a⟩⟩
-  have inj : Function.Injective m := by
-    intro a d e
-    exact (pad.inj (congrArg Subtype.val e)).1
-  have bound := Fintype.card_le_of_injective m inj
-  simp only [Fintype.card_fin, Fintype.card_coe] at bound
-  omega
+    c z = none :=
+  anchor_of_triangles pad (fun _ _ _ _ h => (pad.inj h).1)
+    (fun _ _ => diff hc trivial) (fun _ => diff hc ⟨rfl,by decide⟩) (Nat.lt_succ_of_le hk)
 
 private def flipped (c : Vtx r h → Option Bool) (i : Fin r) (x : Tree.Node h) : Bool :=
   decide (c (signal i x false) ≠ c (t false))
