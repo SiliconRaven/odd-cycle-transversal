@@ -1,7 +1,9 @@
 # Odd Cycle Transversal in subexponential parameterized time from 3-SAT
 
-Research manuscript, 6 December 2026. This is a proposed mathematical
-proof. The scope of the accompanying machine checks is given in README.md.
+Research manuscript, 6 December 2026. [The Lean result](OCT/Result.lean)
+proves the conditional first-halt bounds on a finite multitape model.
+See [the proof index](FORMALIZATION.md) for the formal premises and the
+differences between implementations. This work has not had peer review.
 
 ## 1. Result
 
@@ -432,11 +434,12 @@ algorithm and needs no computable convergence rate for the SAT bound.
 
 ### A uniform implementation with timeouts
 
-Here we detail the bit-complexity argument for the restart algorithm
+Here we detail the bit-complexity argument for the first restart algorithm
 used in the Lean formalization. This also explains why a polynomial
 overhead for tape storage, address arithmetic or restarting a computation
 does not affect either exponent. The internal work charge and its bound
-are formalized. The simulation argument below is mathematical.
+are formalized. The following analysis applies to this implementation.
+The machine-time proof below it uses a different bounded trial.
 
 Number the vertices, store edges as bits, and let $I\ge 1$ bound the
 input length. Within each compression step, compute the torso vertex set
@@ -531,6 +534,43 @@ by $I$ in $q_i$. The resulting total is polynomial in $I+T_i$ for
 argument above, and an index with $2^i=\Theta((\log m)^{1/4})$ gives
 the quantitative one. A fixed polynomial only multiplies the exponent
 by a constant and changes the fixed polynomial degree in $I$.
+
+### First-halt bound in Lean
+
+[The machine-time proof](OCT/TapeTheorem.lean) establishes the same
+asymptotic bounds directly for a finite multitape program. A primitive
+stack program can push or pop one bit, branch on a top symbol, sequence
+commands and loop while a stack is nonempty. The
+[compiler](OCT/TapeCompiler.lean) implements a whole fixed program by
+finite transition tables. Its step proof includes draining the output.
+An assertion of polynomial computability supplies one such program and
+one degree before quantifying over string inputs. Every use of bounded
+iteration includes a proof that intermediate strings have polynomial
+length. This prevents charging arbitrary function evaluation as one step.
+
+A trial fixes the fuel and the parameter index for the entire sequence
+of graph prefixes. It guards matrix construction using the full vertex
+count and a capped size test. The encoded trial input includes unary fuel,
+so polynomial time here is polynomial in the fuel value. Everything from
+constructing the network to recovering the original coloring has a
+polynomial stack-program realization on guarded inputs. For column
+selection we recompute the bordered minors described in §6 with the
+division-free determinant routine and compare trailing degrees. The
+common denominator does not affect the ordering. The proof allows a
+different order for resolving ties. SAT padding uses tautologies so
+that every variable occurs and every original assignment is preserved.
+
+The outer search restarts complete trials, generating the unary fuel
+itself. It enumerates all scheduled indices at each fuel. By the deadline
+for any one index, the total number of trials and all their input lengths
+are bounded by fixed polynomials in $I+T_i+2$. The proof supplies **one**
+machine that works for every graph and binary budget. It first halts
+with the correct Boolean decision and a decodable certificate within the
+claimed step bound. It has no access to the deadline, the rate function,
+or the witness used to prove coverage. The external SAT and cut-cover
+programs are fixed in advance and simulated by finite instructions.
+The final theorem absorbs the binary budget header into the parameter
+exponent, giving the bound $(n+2)^d 2^{g(k)}$.
 
 ## 10. Corollary and scope
 

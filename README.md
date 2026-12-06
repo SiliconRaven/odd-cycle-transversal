@@ -1,19 +1,19 @@
 # 一般图的奇环删除能否按删点数次指数求解？
 
-在[割覆盖定理](https://arxiv.org/html/2609.29141v1)和确定性次指数 3-SAT 的前提下，答案是肯定的。**Lean 现在已把一般图上的求解正确性和下表两个成本上界连成一个定理。** 上界计量的是项目定义的运算、查表和扫描工作量。将整个归约编译成一台具体图灵机并逐步计时的证明不在该定理内。
+在[确定性割覆盖定理](https://arxiv.org/html/2609.29141v1)和确定性次指数 3-SAT 的前提下，答案是肯定的。**Lean 已证明存在一台固定的确定性多带图灵机，在下表所列的时间内求解一般图上的奇环删除。时间直接计数首次停机前的机器转移。**
 
-- [主定理和删边推论](OCT/Main.lean)
+- [机器步数主定理和删边推论](OCT/Result.lean)
 - [完整数学证明](PROOF.md)
 - [逐节核验索引、算法差异与成本模型](FORMALIZATION.md)
 
 ## 结论
 
-输入是一张任意有限无向简单图和删点预算 $k$。算法找出至多 $k$ 个点，使余图可以二染色，或正确判定无解。设 $N$ 是 SAT 变量数，$|I|$ 是图输入长度。下表省略了 SAT 输入长度的多项式因子。
+输入是一张任意有限无向简单图和删点预算 $k$。算法找出至多 $k$ 个点，使余图可以二染色，或正确判定无解。设 $N$ 为 SAT 变量数，$n$ 为图的顶点数，$k$ 用二进制表示。下表省略了 SAT 输入长度的多项式因子。
 
 | 3-SAT 判定算法的时间前提 | 推得的 OCT 最坏运行时间 |
 |---|---|
-| $2^{o(N)}$ | $2^{o(k)}\lvert I\rvert^{O(1)}$ |
-| $2^{O(N\log\log N/\sqrt{\log N})}$ | $2^{O(k\log\log k/(\log k)^{1/4})}\lvert I\rvert^{O(1)}$ |
+| $2^{o(N)}$ | $2^{o(k)}(n+2)^{O(1)}$ |
+| $2^{O(N\log\log N/\sqrt{\log N})}$ | $2^{O(k\log\log k/(\log k)^{1/4})}(n+2)^{O(1)}$ |
 
 这对应 [*After ETH* 第 13 节](https://arxiv.org/html/2612.03668v1#S13)提出的问题。第一个结论只需一个统一的确定性 3-SAT 判定算法，甚至不必知道它具体快了多少。接受 [OpenAI](https://github.com/openai/math/tree/main/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026) 或 [Anthropic](https://hexagonmath.org/pdf/2610.00577) 报告的固定宽度次指数计数结果，即可用“解数是否大于零”满足这一前提。
 
@@ -33,11 +33,11 @@
 
 ## Lean 证明入口
 
-- [`OCT.general_graph`](OCT/Main.lean) 同时给出有解与无解的判定、返回删点集的大小、删点后的二分图性质，以及对所有输入统一成立的指数和多项式次数。它只要求外部算法满足 [`CoverBound` 和 `SatBound`](OCT/OracleMachine.lean) 及相应 SAT 速率。
-- [`OCT.edge_bipartization`](OCT/Main.lean) 对相同的两台外部机器给出删边版本。[`OCT.Fixed.oct`](OCT/Quantitative.lean) 是已知定量 SAT 速率时采用单一参数的另一份证明。
-- [`OCT.solve` 与 `OCT.work`](OCT/Theorem.lean) 分别定义算法和工作量。求解过程不运行成本函数，也不需要计算实数指数或知道次指数速率收敛多快。
+- [`OCT.Tape.vertex_time` 和 `OCT.Tape.edge_time`](OCT/Result.lean) 分别给出一个对所有输入都适用的程序。停机位就是有解与否的判定。有解时，顶点版输出删点集和着色，删边版输出删边集。
+- [`CoverBound` 和 `SatBound`](OCT/OracleMachine.lean) 描述两项外部算法保证。主定理没有关于内部 OCT 执行成本的前提。
+- [`OCT.general_graph`](OCT/Main.lean) 是早期的计费模型定理。[新的机器证明](OCT/TapeTheorem.lean) 采用了另一种实现，重算子式，并以整张图为单位重试。它独立证明停机步数上界，未声称旧程序的每笔计费都等于机器步数。
 
-仓库没有附带两台满足前提的外部机器。归约代码可以在给定相应程序后执行，默认构建只核验证明。我们没有做性能测试，没有据此声称对实际图数据有提速，也没有将本地核验视作人工同行评审。
+这是条件性的算法存在性定理。仓库没有附带满足前提的 SAT 和割覆盖程序，没有生成可供实际跑图的完整转移表。尚未经人工同行评审，实际性能和学术优先权也未确认。
 
 ## 复核
 
@@ -51,3 +51,12 @@ lake build
 在已安装 elan 的其他机器上，进入仓库后运行 `lake exe cache get` 和 `lake build`。不用手动安装其他数学库。[工具链](lean-toolchain)和 [Lake 清单](lake-manifest.json)锁定版本。本地的 `.tools` 和 `.lake` 不纳入 Git。
 
 [核验入口](OCT.lean)只允许 Lean 标准公理 `propext`、`Classical.choice` 和 `Quot.sound`。外部算法的性能前提写在定理参数里，与 Lean 公理是两件不同的事。
+
+还可以把两个机器步数定理、输入单射、证书解码与它们的依赖导出，再让 Lean 内核从空环境重放。本机已用 PowerShell 7 和锁定的工具链完成以下检查。
+
+~~~powershell
+lake env leanexport OCT.Result -- OCT.Tape.vertex_time OCT.Tape.edge_time OCT.Tape.input_injective OCT.Tape.ValidOutput.positive OCT.Tape.EdgeValidOutput.positive > .tools/machine.ndjson
+leanchecker --from-export .tools/machine.ndjson
+~~~
+
+本机重放返回 `Lean default kernel accepts the solution`。导出文件约 335 MB，留在本机，未纳入 Git。此检查使用 Lean 自身的内核。
