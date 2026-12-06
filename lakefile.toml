@@ -7,6 +7,11 @@ name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4.git"
 rev = "31ce06eaadf4a200c0e1407c5f10953cf606b8f8"
 
+[[require]]
+name = "cslib-frontier"
+git = "https://github.com/cslib-community/cslib-frontier"
+rev = "225558fa01522cc77217ded9ca1f576067756409"
+
 [[lean_lib]]
 name = "OCT"
 roots = ["OCT", "Compression", "Closest", "Cover"]
