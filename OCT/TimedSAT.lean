@@ -73,6 +73,32 @@ theorem simulate_first {k : Nat} {b : α} {s : M.State} (h : First M s k b) (t :
     simulate M t s = if k ≤ t then ⟨some b,k,k+1⟩ else ⟨none,t,t+1⟩ := by
   simpa only [simulate, Nat.zero_add] using loop_first M h t 0
 
+/-- Freeze the entire configuration on halt, including the output tape. -/
+def tick (s : M.State) := if M.observe s = none then M.step s else s
+
+theorem simulate_tick (t : Nat) (s : M.State) :
+    let r := simulate M t s
+    M.step^[r.steps] s = (tick M)^[t] s ∧ r.answer = M.observe ((tick M)^[t] s) := by
+  have go (t i : Nat) (s : M.State) :
+      ∃ j, (loop M t i s).steps = i+j ∧ M.step^[j] s = (tick M)^[t] s ∧
+        (loop M t i s).answer = M.observe ((tick M)^[t] s) := by
+    induction t generalizing i s with
+    | zero => exact ⟨0, rfl, rfl, rfl⟩
+    | succ t ih =>
+      cases e : M.observe s with
+      | some b =>
+        have stay : tick M s = s := by simp [tick, e]
+        refine ⟨0, ?_⟩
+        simp [loop, e, iterate_fixed stay]
+      | none =>
+        obtain ⟨j, hj, run, ans⟩ := ih (i+1) (M.step s)
+        have next : tick M s = M.step s := by simp [tick, e]
+        refine ⟨j+1, ?_⟩
+        simp only [loop, e, iterate_succ_apply, next]
+        exact ⟨by omega, run, ans⟩
+  obtain ⟨j, hj, run, ans⟩ := go t 0 s
+  simpa only [simulate, hj, Nat.zero_add] using And.intro run ans
+
 end OCT.Clock
 
 namespace OCT.TimedSAT
