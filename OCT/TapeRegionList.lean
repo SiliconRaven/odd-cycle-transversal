@@ -138,4 +138,23 @@ private theorem scan_regions
     exact (size_reply (G x) (hg x) _).trans ((Nat.le_add_right _ 2).trans lim)
   simpa only [F, seen, List.take_length] using count.ascend init step size
 
+theorem Poly.listSolve (P : OracleMachine.Program)
+    (ht : Poly src (fun x => unary (t x))) (hG : Poly src (fun x => fullCode (G x) (hg x)))
+    (hrs : Poly src (fun x => words ((rs x).map (mask (G x) (hg x)))))
+    (hk : Poly src (fun x => unary (k x))) (hn : Poly src (fun x => unary (n x))) :
+    Poly src (fun x => resultCode (G x) (hg x)
+      (Region.listSolve P (t x) (G x) (hg x) (k x) (n x) (rs x))) := by
+  let len := fun x => (rs x).length
+  have count : Poly src (fun x => unary (len x)) := by
+    simpa only [List.length_map] using hrs.lenWords
+  apply scan_regions G hg rs _ hG count
+  let G' := fun z : Index len => G z.1
+  let hg' := fun z : Index len => hg z.1
+  let J := fun z : Index len => (rs z.1).get z.2
+  have hj : Poly (indexed src) (fun z => mask (G' z) (hg' z) (J z)) :=
+    hrs.underIndex.getRecord Poly.index
+  have labels := Poly.regionLabels G' hg' J hG.underIndex hj
+  exact Poly.solveRegion G' hg' J P ht.underIndex hG.underIndex hj hk.underIndex
+    (hn.underIndex.sub labels)
+
 end OCT.Stack
