@@ -349,4 +349,17 @@ theorem Universal.label_det_map {L W : ℕ} {w : Fin n → Fin L → Fin L → �
   rw [Int.cast_ne_zero]
   exact hu.label_det hw E u v r c
 
+/-- Singleton minors recover the exact support of the matrix. -/
+theorem Universal.label_ne_zero_map {L W : ℕ} {w : Fin n → Fin L → Fin L → ℕ}
+    (hu : Universal w) (hw : ∀ j a b, w j a b ≤ W)
+    (E : R → C → Prop) [DecidableRel E] (u : R ↪ Fin L) (v : C ↪ Fin L)
+    (a : R) (b : C) (K : Type*) [CommRing K] [CharZero K] :
+    (label E (fun j x y => w j (u x) (v y)) L W).map (Int.castRingHom K) a b ≠ 0 ↔
+      E a b := by
+  let r : Unit ↪ R := ⟨fun _ => a, fun _ _ _ => Subsingleton.elim _ _⟩
+  let c : Unit ↪ C := ⟨fun _ => b, fun _ _ _ => Subsingleton.elim _ _⟩
+  have h := hu.label_det_map hw E u v r c K
+  rw [Matrix.det_unique] at h
+  exact h.trans ⟨fun ⟨_, he⟩ => he (), fun he => ⟨Equiv.refl _, fun _ => he⟩⟩
+
 end OCT.Matching
