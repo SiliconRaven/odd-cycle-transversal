@@ -18,3 +18,4 @@ roots = ["OCT", "Compression", "Closest", "Cover", "RunSAT", "RunGraph", "Matrix
 
 [[lean_lib]]
 name = "IOCT"
+roots = ["IOCT", "RunIndependent"]
