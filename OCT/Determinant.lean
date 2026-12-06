@@ -1,6 +1,8 @@
 import OCT.Dense
 import OCT.Minors
 import OCT.Bird
+import OCT.BitWork
+
 
 /-! Bird's division-free recurrence on dense integer polynomials. Intermediate
 tables and the terms of each sum are stored before they are reused. -/
@@ -366,6 +368,109 @@ theorem detOps_le (n d : ℕ) : detOps n d ≤
     have h' : (n-1)*n^2 * entryBound n (n*d) ≤ n*n^2 * entryBound n (n*d) :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
     omega
+
+
+/-! Fixed-width accounting. All sums and products below are on bounded
+integers. Addresses, input enumeration and the initial coefficient table
+are assumed available. A scan even of the entire layer is charged at
+each access. -/
+
+def width (n d b : ℕ) := 8 + 2*(b+n*growth n d b) + n*(d+1) + 2*n
+
+open BitWork (Fits)
+
+private theorem fits_of_bound {v : ℤ} {u w : ℕ} (h : |v| ≤ 2^u) (hw : u+2 ≤ w) :
+    Fits w v := by
+  have hh : |v| < (2 : ℤ)^w := h.trans_lt (pow_lt_pow_right₀ (by decide) (by omega))
+  unfold Fits
+  rw [← Int.natCast_natAbs] at hh
+  exact_mod_cast hh
+
+theorem inputs_fit {A : Square n (List ℤ)} {M : Square n Poly} {b d : ℕ}
+    (hA : ∀ i j, Dense.Rep (A i j) (M i j)) (hM : ∀ i j, Small (M i j) d b)
+    (i j : Fin n) (k : ℕ) : Fits (width n d b) (Dense.get (A i j) k) := by
+  rw [(hA i j).coeff]
+  exact fits_of_bound ((hM i j).2 k) (by unfold width; omega)
+
+theorem intermediates_fit {A : Square n (List ℤ)} {M : Square n Poly} {d b t : ℕ}
+    (hA : ∀ i j, Dense.Rep (A i j) (M i j)) (hM : ∀ i j, Small (M i j) d b)
+    (ht : t+1 < n) (i j : Fin n) :
+    (entry i j).all (fun e => ∀ k, Fits (width n d b)
+      (Dense.get (e.run ((t+2)*d) (initial d A) (iterate d (initial d A) t)) k)) := by
+  refine (entry i j).all_mono ?_ (intermediates_bounded hA hM ht i j)
+  intro x hx k
+  apply fits_of_bound (hx k)
+  have := Nat.mul_le_mul_right (growth n d b) ht.le
+  unfold width
+  omega
+
+/-- This also covers any partial sum in a convolution or a layer
+summation. For the latter one operand is constantly 1. -/
+theorem accumulator_fits {α : Type} {d b : ℕ} (s : Finset α) (f g : α → ℤ)
+    (hs : s.card ≤ n*(d+1)+1)
+    (hf : ∀ i ∈ s, |f i| ≤ 2^(b+n*growth n d b))
+    (hg : ∀ i ∈ s, |g i| ≤ 2^(b+n*growth n d b)) :
+    Fits (width n d b) (∑ i ∈ s, f i * g i) := by
+  have hh : |∑ i ∈ s, f i * g i| ≤ (2 : ℤ)^(2*(b+n*growth n d b)+n*(d+1)) := by
+    apply Small.sum_abs s _ (hs.trans Nat.lt_two_pow_self)
+    intro i hi
+    rw [abs_mul, two_mul, pow_add]
+    exact mul_le_mul (hf _ hi) (hg _ hi) (abs_nonneg _) (pow_nonneg (by decide) _)
+  exact fits_of_bound hh (by unfold width; omega)
+
+theorem output_fits [Fintype U] [DecidableEq U] (ρ : Fin n ≃ U) {d b : ℕ}
+    {A : Matrix U U (List ℤ)} {M : Matrix U U Poly}
+    (hA : ∀ i j, Dense.Rep (A i j) (M i j)) (hM : ∀ i j, Small (M i j) d b) (k : ℕ) :
+    Fits (width n d b) (Dense.get (det ρ d A) k) := by
+  apply fits_of_bound (output_bounded ρ hA hM k)
+  have hh : n*(b+n*d+n) ≤ n*growth n d b := Nat.mul_le_mul_left _ (by unfold growth; omega)
+  unfold width
+  omega
+
+/-- Three tables (input, old, new), a vector of terms and eight scratch
+polynomials suffice for one entry at a time. -/
+def slots (n d : ℕ) := (3*n^2+n+8)*(n*d+1)
+
+theorem indices_fit (n d b : ℕ) : slots n d < 2^width n d b := by
+  have h : 3*n^2+n+8 ≤ 8*(n+1)^2 := by ring_nf; omega
+  have hn : n+1 ≤ 2^n := Nat.lt_two_pow_self
+  have hd : n*d+1 ≤ 2^(n*d) := Nat.lt_two_pow_self
+  calc
+    _ ≤ 8*(n+1)^2*(n*d+1) := Nat.mul_le_mul_right _ h
+    _ ≤ 8*(2^n)^2 * 2^(n*d) := by gcongr
+    _ = 2^(3+n*2+n*d) := by simp [pow_add,pow_mul]
+    _ < _ := Nat.pow_lt_pow_right (by decide) (by unfold width; rw [Nat.mul_add n d 1]; omega)
+
+/-- A scan of the entire storage and one arithmetic operation per
+instruction, at the common width for signed arithmetic and addressing. -/
+def wordWork (n d b : ℕ) :=
+  BitWork.scan (slots n d) (width n d b) + 8 * BitWork.word (width n d b)
+
+theorem op_cost (o : BitWork.Op) (n d b : ℕ) :
+    o.ticks (width n d b) + BitWork.scan (slots n d) (width n d b) ≤ wordWork n d b := by
+  have := o.ticks_le (width n d b)
+  unfold wordWork
+  omega
+
+def bitWork (n d b : ℕ) := detOps n d * wordWork n d b
+
+theorem bitWork_le (n d b : ℕ) : bitWork n d b ≤ (4+n+d+b)^24 := by
+  let u := n+d+b
+  have hn : n ≤ u := by unfold u; omega
+  have hd : d ≤ u := by unfold u; omega
+  have hb : b ≤ u := by unfold u; omega
+  calc
+    _ ≤ (n^2 * (2*(d+1)+2) + n * n^2 * entryBound n (n*d) + 1 + 3*(n*d+1))
+        * wordWork n d b := Nat.mul_le_mul_right _ (detOps_le n d)
+    _ ≤ (u^2 * (2*(u+1)+2) + u * u^2 * entryBound u (u*u) + 1 + 3*(u*u+1))
+        * wordWork u u u := by
+      unfold entryBound wordWork BitWork.scan BitWork.word slots width growth
+      gcongr
+    _ ≤ (4+u)^24 := by
+      unfold entryBound wordWork BitWork.scan BitWork.word slots width growth
+      ring_nf
+      omega
+    _ = _ := by simp only [u, Nat.add_assoc]
 
 end OCT.Determinant
 
