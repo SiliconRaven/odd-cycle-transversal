@@ -1,0 +1,9 @@
+{"calls":3,"elapsed_ns":95964800,"file":"bowtie-k0.txt","yes":false}
+{"calls":3,"colors":[1,0,null,0,1],"elapsed_ns":173512100,"file":"bowtie-k1.txt","yes":true}
+{"calls":6,"colors":[1,0,1,0,1,0],"elapsed_ns":355411000,"file":"cycle6-k0.txt","yes":true}
+{"calls":2,"elapsed_ns":209941500,"file":"k4-k1.txt","yes":false}
+{"calls":1,"colors":[null,1,0,null],"elapsed_ns":8607100,"file":"k4-k2.txt","yes":true}
+{"calls":5,"elapsed_ns":294431847100,"file":"petersen-k2.txt","yes":false}
+{"calls":3,"colors":[1,0,1,0,null,0,null,null,1,1],"elapsed_ns":994281900,"file":"petersen-k3.txt","yes":true}
+{"calls":3,"elapsed_ns":83358600,"file":"triangle-k0.txt","yes":false}
+{"calls":1,"colors":[null,1,0],"elapsed_ns":3140800,"file":"triangle-k1.txt","yes":true}
