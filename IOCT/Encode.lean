@@ -53,7 +53,7 @@ def number (r h : ℕ) : Vtx r h ≃ Fin (order r h) :=
 section
 variable {r h : ℕ} (C : Conflict r h) [∀ i x j y, Decidable (C i x j y)]
 
-private instance : DecidableRel (Selector.edge C) := fun u v => by
+instance : DecidableRel (Selector.edge C) := fun u v => by
   cases u <;> cases v <;> unfold Selector.edge <;> infer_instance
 
 private instance : DecidableRel (Selector.graph C).Adj :=
@@ -69,12 +69,12 @@ end
 
 variable {X : Type} {src : X → Bits} {r h n : X → ℕ}
 
-private structure Sizes (src : X → Bits) (r h : X → ℕ) : Prop where
+structure Sizes (src : X → Bits) (r h : X → ℕ) : Prop where
   selectors : Poly src (fun x => unary (r x))
   depth : Poly src (fun x => unary (h x))
   labels : Poly src (fun x => unary (2^h x))
 
-private theorem Sizes.budget (s : Sizes src r h) :
+theorem Sizes.budget (s : Sizes src r h) :
     Poly src (fun x => unary (Selector.budget (r x) (h x))) :=
   (Poly.constant src (unary 1)).add (s.selectors.mul s.depth.succ.succ)
 
@@ -86,14 +86,14 @@ private theorem Sizes.forks (s : Sizes src r h) :
     Poly src (fun x => unary (2^h x-1)) :=
   s.labels.sub (Poly.constant src (unary 1))
 
-private theorem Sizes.order (s : Sizes src r h) :
+theorem Sizes.order (s : Sizes src r h) :
     Poly src (fun x => unary (Encode.order (r x) (h x))) := by
   have two := Poly.constant src (unary 2)
   exact (Poly.constant src (unary 1)).add (two.add ((s.budget.succ.mul two).add
     ((s.selectors.mul (s.nodes.mul two)).add
       ((s.selectors.mul (s.forks.mul two)).add (s.selectors.mul (s.labels.mul two))))))
 
-private theorem Sizes.pull {Y : Type} {u : Y → Bits} (s : Sizes src r h)
+theorem Sizes.pull {Y : Type} {u : Y → Bits} (s : Sizes src r h)
     (f : Y → X) (hu : Poly u (fun y => src (f y))) : Sizes u (r ∘ f) (h ∘ f) :=
   ⟨hu.trans (s.selectors.reindex f), hu.trans (s.depth.reindex f), hu.trans (s.labels.reindex f)⟩
 
@@ -147,14 +147,14 @@ private theorem Built.index {v : (x : X) → Vtx (r x) (h x)} (hv : Built src r 
     have ix := ((bit b).add (two.mul v)).add (labels.mul i)
     exact one.add (two.add (pads.add ((s.selectors.mul nodes).add ((s.selectors.mul forks).add ix))))
 
-private def Test (src : X → Bits) (p : X → Prop) :=
+def Test (src : X → Bits) (p : X → Prop) :=
   ∃ b : X → Bool, Poly src (fun x => [b x]) ∧ ∀ x, b x = true ↔ p x
 
 namespace Test
 
 variable {p q : X → Prop}
 
-private theorem congr (hp : Test src p) (eq : ∀ x, p x ↔ q x) : Test src q := by
+theorem congr (hp : Test src p) (eq : ∀ x, p x ↔ q x) : Test src q := by
   obtain ⟨b, hb, ok⟩ := hp
   exact ⟨b, hb, fun x => (ok x).trans (eq x)⟩
 
@@ -162,21 +162,21 @@ private theorem const (a : Prop) : Test src (fun _ => a) := by
   classical
   exact ⟨fun _ => decide a, Poly.constant _ _, by simp⟩
 
-private theorem both (hp : Test src p) (hq : Test src q) : Test src (fun x => p x ∧ q x) := by
+theorem both (hp : Test src p) (hq : Test src q) : Test src (fun x => p x ∧ q x) := by
   obtain ⟨b, hb, ok⟩ := hp
   obtain ⟨d, hd, valid⟩ := hq
   exact ⟨_, hb.and hd, fun x => by simp [ok, valid]⟩
 
-private theorem either (hp : Test src p) (hq : Test src q) : Test src (fun x => p x ∨ q x) := by
+theorem either (hp : Test src p) (hq : Test src q) : Test src (fun x => p x ∨ q x) := by
   obtain ⟨b, hb, ok⟩ := hp
   obtain ⟨d, hd, valid⟩ := hq
   exact ⟨_, hb.or hd, fun x => by simp [ok, valid]⟩
 
-private theorem neg (hp : Test src p) : Test src (fun x => ¬ p x) := by
+theorem neg (hp : Test src p) : Test src (fun x => ¬ p x) := by
   obtain ⟨b, hb, ok⟩ := hp
   exact ⟨_, hb.not, fun x => by simp [← ok]⟩
 
-private theorem eqFin {i j : (x : X) → Fin (n x)}
+theorem eqFin {i j : (x : X) → Fin (n x)}
     (hi : Poly src (fun x => unary (i x).val)) (hj : Poly src (fun x => unary (j x).val)) :
     Test src (fun x => i x = j x) :=
   ⟨_, hi.beq hj, fun _ => by simp [Fin.ext_iff]⟩
@@ -293,17 +293,18 @@ private theorem clash_test (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n
     (j := fun x => Clique.label (hp x) (b x)) hn (top.umin ha) (top.umin hb)
   exact Test.neg ⟨_, cell, fun _ => Iff.rfl⟩
 
-/-- The predicate on numbered vertices is tested by sweeping potential
-preimages. Only the forward numbering is required on the bit stacks. -/
-private theorem cell_test (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x)
+/-- Test an edge between vertices supplied by number. Sweeping preimages
+requires the forward numbering only. -/
+theorem vertex_edge (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x)
     (hg : Poly src (fun x => matrix (Closure.read (G x).edges)))
     (hn : Poly src (fun x => unary (n x))) (size : Sizes src r (fun x => Nat.clog 2 (n x)))
-    {a b : (x : X) → Fin (order (r x) (Nat.clog 2 (n x)))}
-    (ha : Poly src (fun x => unary (a x).val)) (hb : Poly src (fun x => unary (b x).val)) :
-    Poly src (fun x => [Closure.read (gadget (Clique.clash (G x).graph (hp x))).edges (a x) (b x)]) := by
+    {a b : (x : X) → Vtx (r x) (Nat.clog 2 (n x))}
+    (ha : Poly src (fun x => unary (number _ _ (a x)).val))
+    (hb : Poly src (fun x => unary (number _ _ (b x)).val)) :
+    Test src (fun x => edge (Clique.clash (G x).graph (hp x)) (a x) (b x)) := by
   let C := fun x => Clique.clash (r := r x) (G x).graph (hp x)
   let e := fun x => number (r x) (Nat.clog 2 (n x))
-  have run : Test src (fun x => ∃ u v, e x u = a x ∧ e x v = b x ∧ (Selector.graph (C x)).Adj u v) := by
+  have run : Test src (fun x => ∃ u v, e x u = e x (a x) ∧ e x v = e x (b x) ∧ edge (C x) u v) := by
     apply anyVertex size
     intro Y t f u hf hu
     apply anyVertex (size.pull f hf)
@@ -315,21 +316,36 @@ private theorem cell_test (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n 
       (back.trans (hg.reindex (f ∘ g))) (back.trans (hn.reindex (f ∘ g)))
     apply Test.both (Test.eqFin (left.index sizes) (back.trans (ha.reindex (f ∘ g))))
     apply Test.both (Test.eqFin (hv.index sizes) (back.trans (hb.reindex (f ∘ g))))
-    exact (edge_test conflict sizes left hv).either (edge_test conflict sizes hv left)
-  obtain ⟨bit,run,ok⟩ := run
-  apply run.congr (fun _ => rfl)
+    exact edge_test conflict sizes left hv
+  apply run.congr
   intro x
-  congr 1
-  apply Bool.eq_iff_iff.mpr
-  rw [ok]
-  change _ ↔ (gadget (C x)).graph.Adj (a x) (b x)
-  rw [gadget_graph]
-  change _ ↔ (Selector.graph (C x)).Adj ((e x).symm (a x)) ((e x).symm (b x))
-  simp only [← Equiv.eq_symm_apply]
+  simp only [Equiv.apply_eq_iff_eq]
   constructor
   · rintro ⟨u,v,rfl,rfl,hadj⟩
     exact hadj
   · exact fun hadj => ⟨_,_,rfl,rfl,hadj⟩
+
+theorem Test.read {G : (x : X) → GraphInput (n x)} {i j : (x : X) → Fin (n x)}
+    (test : Test src (fun x => (G x).graph.Adj (i x) (j x))) :
+    Poly src (fun x => [Closure.read (G x).edges (i x) (j x)]) := by
+  obtain ⟨bit,run,ok⟩ := test
+  apply run.congr (fun _ => rfl)
+  intro x
+  exact congrArg (fun b => [b]) (Bool.eq_iff_iff.mpr (ok x))
+
+private theorem cell_test (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x)
+    (hg : Poly src (fun x => matrix (Closure.read (G x).edges)))
+    (hn : Poly src (fun x => unary (n x))) (size : Sizes src r (fun x => Nat.clog 2 (n x)))
+    {a b : (x : X) → Fin (order (r x) (Nat.clog 2 (n x)))}
+    (ha : Poly src (fun x => unary (a x).val)) (hb : Poly src (fun x => unary (b x).val)) :
+    Poly src (fun x => [Closure.read (gadget (Clique.clash (G x).graph (hp x))).edges (a x) (b x)]) := by
+  let u := fun x => (number _ _).symm (a x)
+  let v := fun x => (number _ _).symm (b x)
+  have hu : Poly src (fun x => unary (number _ _ (u x)).val) := by simpa [u] using ha
+  have hv : Poly src (fun x => unary (number _ _ (v x)).val) := by simpa [v] using hb
+  apply Test.read
+  simp only [gadget_graph]
+  exact (vertex_edge G hp hg hn size hu hv).either (vertex_edge G hp hg hn size hv hu)
 
 theorem width_le {n : ℕ} (hn : 0 < n) : 2^Nat.clog 2 n ≤ n+n := by
   cases e : Nat.clog 2 n with
@@ -349,6 +365,21 @@ theorem order_bound {r n : ℕ} (hn : 0 < n) (hr : r ≤ n) :
       gcongr <;> omega
     _ ≤ _ := by nlinarith [Nat.zero_le (n^3), Nat.zero_le (n^4), Nat.zero_le (n^5)]
 
+theorem input_sizes (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x) (hr : ∀ x, r x ≤ n x) :
+    Sizes (fun x => Tape.input (G x) (r x)) r (fun x => Nat.clog 2 (n x)) := by
+  let inp := fun x => Tape.input (G x) (r x)
+  let depth := fun x => Nat.clog 2 (n x)
+  have hn : Poly inp (fun x => unary (n x)) := (Poly.refl inp).left.left
+  have ranks : Poly inp (fun x => unary (r x)) := by
+    refine hn.of_lt_test hr ?_
+    intro Y t f j pre idx
+    have bin : Poly t (fun y => enc (r (f y) : ℤ)) := pre.right
+    simpa using idx.intNatCast.intLt bin
+  have width : Poly inp (fun x => unary (2^depth x)) :=
+    ((hn.add hn).powCap2 hn.clog2).congr (fun _ => rfl)
+      (fun x => congrArg unary (min_eq_right (width_le (hp x))))
+  exact ⟨ranks, hn.clog2, width⟩
+
 /-- The same bit-stack program works for all permitted orders, graphs and binary
 budgets. The guard `r ≤ n` allows conversion to unary for the internal loops. -/
 theorem gadget_poly (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x) (hr : ∀ x, r x ≤ n x) :
@@ -361,15 +392,7 @@ theorem gadget_poly (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x) (hr
   have idp := Poly.refl inp
   have hn : Poly inp (fun x => unary (n x)) := idp.left.left
   have hg : Poly inp (fun x => matrix (Closure.read (G x).edges)) := idp.left.right
-  have ranks : Poly inp (fun x => unary (r x)) := by
-    refine hn.of_lt_test hr ?_
-    intro Y t f j pre idx
-    have bin : Poly t (fun y => enc (r (f y) : ℤ)) := pre.right
-    simpa using idx.intNatCast.intLt bin
-  have width : Poly inp (fun x => unary (2^depth x)) :=
-    ((hn.add hn).powCap2 hn.clog2).congr (fun _ => rfl)
-      (fun x => congrArg unary (min_eq_right (width_le (hp x))))
-  have sizes : Sizes inp r depth := ⟨ranks, hn.clog2, width⟩
+  have sizes := input_sizes G hp hr
   let f := fun z : Index₂ m m => z.1.1
   let table := fun x => Closure.read (gadget (Clique.clash (r := r x) (G x).graph (hp x))).edges
   have cell : Poly (indexed (indexed inp)) (fun z : Index₂ m m => [table (f z) z.1.2 z.2]) :=
