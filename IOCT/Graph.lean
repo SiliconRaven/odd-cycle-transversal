@@ -23,7 +23,7 @@ private theorem triangle :
     ∀ a b d : Option Bool, a ≠ none → a ≠ b → a ≠ d → b ≠ d → b = none ∨ d = none := by
   decide
 
-private theorem anchor (hc : Colored (graph C) c) (hk : (rare c).card ≤ budget r h) :
+theorem anchor (hc : Colored (graph C) c) (hk : (rare c).card ≤ budget r h) :
     c z = none := by
   by_contra hn
   have hp (a : Fin (budget r h + 1)) : ∃ b, c (pad a b) = none := by
@@ -103,7 +103,7 @@ private theorem routed (i : Fin r) : Tree.Routed (flipped c i) := by
     exact he ((force_middle hc hz i x false (hn false)).trans
       (force_middle hc hz i x true (hn true)).symm)
 
-private theorem decode : ∃ f, Consistent C f := by
+theorem decode : ∃ f, Consistent C f := by
   choose f hf using fun i => Tree.exists_active (routed hc hz i)
   refine ⟨f,fun i j hn hbad => ?_⟩
   have he : c (flag i (f i) false) ≠ c (flag j (f j) true) := diff hc ⟨rfl,rfl,hn,hbad⟩
