@@ -172,4 +172,3 @@ theorem table_correct {A : Type} (e : A ↪ V) (ρ : Fin n ≃ V)
     via_segment e hs, Torso.arc]
 
 end OCT.Closure
-

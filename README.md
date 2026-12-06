@@ -1,6 +1,10 @@
 # 一般图的奇环删除能否按删点数次指数求解？
 
-我们的推导给出肯定答案，前提是存在以变量数为参数的确定性次指数 3-SAT 算法。项目包含[完整数学证明](PROOF.md)和三个独立的 Lean 证明文件。**主定理尚未经人工同行评审，Lean 只覆盖下表列出的引理。**
+在[割覆盖定理](https://arxiv.org/html/2609.29141v1)和确定性次指数 3-SAT 的前提下，答案是肯定的。**Lean 现在已把一般图上的求解正确性和下表两个成本上界连成一个定理。** 上界计量的是项目定义的运算、查表和扫描工作量。将整个归约编译成一台具体图灵机并逐步计时的证明不在该定理内。
+
+- [主定理和删边推论](OCT/Main.lean)
+- [完整数学证明](PROOF.md)
+- [逐节核验索引、算法差异与成本模型](FORMALIZATION.md)
 
 ## 结论
 
@@ -27,28 +31,23 @@
 
 候选区域有 $2^{O(b\log(2m/b))}$ 个，每次 SAT 只需 $O(m^2/b)$ 个变量。取 $b$ 约为 $m/(\log m)^{1/4}$ 得到上表第二行。两端的路径矩阵依赖准多项式时间的匹配隔离，在缩小后的网络上只花 $2^{O(\log^2 k)}$ 时间。第一行的统一算法见第 9 节。
 
-## 已经用 Lean 核验的范围
+## Lean 证明入口
 
-| 文件 | 内核核验的命题 |
-|---|---|
-| [Compression.lean](Compression.lean) | 对已经二染色的余图，预算内可解等价于存在预算内的两侧划分，且允许为每个恢复点分别付费断开两类要求。 |
-| [Closest.lean](Closest.lean) | 给定源侧极小性和割点必要性，任何预算内挡住所有原割点的集合都挡不住通向指定割点副本的最后一步。 |
-| [Cover.lean](Cover.lean) | 给定名单大小、成员大小及目标小子集可延伸的条件，存在一个频率筛选区域覆盖整个目标，区域大小至多 $Bb$。 |
+- [`OCT.general_graph`](OCT/Main.lean) 同时给出有解与无解的判定、返回删点集的大小、删点后的二分图性质，以及对所有输入统一成立的指数和多项式次数。它只要求外部算法满足 [`CoverBound` 和 `SatBound`](OCT/OracleMachine.lean) 及相应 SAT 速率。
+- [`OCT.edge_bipartization`](OCT/Main.lean) 对相同的两台外部机器给出删边版本。[`OCT.Fixed.oct`](OCT/Quantitative.lean) 是已知定量 SAT 速率时采用单一参数的另一份证明。
+- [`OCT.solve` 与 `OCT.work`](OCT/Theorem.lean) 分别定义算法和工作量。求解过程不运行成本函数，也不需要计算实数指数或知道次指数速率收敛多快。
 
-三个文件只导入 Lean 自带的 Std。各文件末尾打印主引理的公理依赖，本地均为 propext、Classical.choice、Quot.sound。没有占位证明或自定义公理。
-
-**尚未形式化的部分**包括从网络到路径矩阵的构造、带消失阶的消元、名单满足覆盖引理前提的证明、3-SAT 编码及总位复杂度。本文引用外部割覆盖定理，没有重证该定理。仓库目前是理论算法与证明，没有实现可运行的次指数求解器，也没有实测提速数据。
+仓库没有附带两台满足前提的外部机器。归约代码可以在给定相应程序后执行，默认构建只核验证明。我们没有做性能测试，没有据此声称对实际图数据有提速，也没有将本地核验视作人工同行评审。
 
 ## 复核
 
-从仓库根目录在 PowerShell 执行。具备 elan 的环境也可以将第一行替换为 `$lean = 'lean'`，版本由 `lean-toolchain` 指定。
+本机在仓库目录运行以下 PowerShell 命令。它会编译整个工程并检查主要定理的传递公理依赖。
 
 ~~~powershell
-$lean = '.\.tools\lean-4.37.0-rc1-windows\bin\lean.exe'
-foreach ($file in 'Compression.lean', 'Closest.lean', 'Cover.lean') {
-    & $lean $file
-    if ($LASTEXITCODE -ne 0) { throw "Lean failed on $file" }
-}
+$env:Path = (Resolve-Path '.\.tools\lean-4.37.0-rc1-windows\bin').Path + ';' + $env:Path
+lake build
 ~~~
 
-本机的官方 Lean 4.37.0-rc1 工具链在 .tools 目录，未纳入 Git。复核数学证明时，建议从第 5 节开始。尤其要检查反向系数允许有极点时，为什么乘积仍在零点正则，以及消元为何必须总选剩余矩阵中消失阶最小的非零主元。
+在已安装 elan 的其他机器上，进入仓库后运行 `lake exe cache get` 和 `lake build`。不用手动安装其他数学库。[工具链](lean-toolchain)和 [Lake 清单](lake-manifest.json)锁定版本。本地的 `.tools` 和 `.lake` 不纳入 Git。
+
+[核验入口](OCT.lean)只允许 Lean 标准公理 `propext`、`Classical.choice` 和 `Quot.sound`。外部算法的性能前提写在定理参数里，与 Lean 公理是两件不同的事。

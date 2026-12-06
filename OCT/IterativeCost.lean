@@ -249,4 +249,3 @@ theorem time_bound {L c C i : ℕ} {f : ℕ → ℝ}
   · exact Nat.ceil_pos.mpr (Real.exp_pos _)
 
 end OCT.IterativeCost
-

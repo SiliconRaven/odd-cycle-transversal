@@ -430,6 +430,108 @@ Let $i$ grow after taking the limsup. The round-robin overhead is polynomial
 (even fixed polynomial slowdown preserves the limit). This gives a single
 algorithm and needs no computable convergence rate for the SAT bound.
 
+### A uniform implementation with timeouts
+
+Here we detail the bit-complexity argument for the restart algorithm
+used in the Lean formalization. This also explains why a polynomial
+overhead for tape storage, address arithmetic or restarting a computation
+does not affect either exponent. The internal work charge and its bound
+are formalized. The simulation argument below is mathematical.
+
+Number the vertices, store edges as bits, and let $I\ge 1$ bound the
+input length. Within each compression step, compute the torso vertex set
+once using the cited cut-cover algorithm. Fix a constant $c$ large enough
+that the number of rows and columns needed for either labeling is at most
+$c(k+1)^3$. For an index $i\le\lfloor\log_2 m\rfloor$ use
+$b=\lceil m/2^i\rceil$ and pad the SAT calls to $N=2346m2^i$ variables.
+The constant follows from $b|J|\le 101m^2$ and a linear counter with 20
+auxiliary variables per ternary state, in addition to its 3 indicators.
+
+Let $u=\lceil\log_2(c+2)\rceil+3\lceil\log_2(k+2)\rceil$ and
+$M=2+c(k+1)^3+2^{13u(u+1)}$. This bounds the order of the two labeling
+grids and the size and maximum weight of the isolating family in the
+formalized variant. The variant hashes signed walk counts over a prime
+field, refining the weight once per doubling of the walk length. The
+bounds are in [Isolation.lean](OCT/Isolation.lean).
+
+For each prefix let $n_0$ denote its vertex count. At fuel $t=1,2,\ldots$
+try the indices in increasing order. Test the guard
+
+$$q_i=n_0+k+2^b+d_b+M+2\ \le\ t.$$
+
+On failure skip the index. On success run the corresponding reduction,
+allowing each SAT query at most $t$ machine steps. A timed-out query
+invalidates the trial. Stop at the first completed decision, with a
+witness if affirmative. Even when the guard fails, its computation is
+cheap. At a compression step $k<n_0$. Evaluate the binomial coefficient
+by factorials and exact division on $O(m\log(m+2))$-bit integers.
+The binary powers used in $M$ have $O_c(\log^2(k+2))$ bits. No lists
+of monomials or weights are generated before the guard.
+
+For a successful guard set $P=I+t+c+4$. The following bounds give a
+direct polynomial simulation of the trial. All powers in these polynomial
+bounds have fixed exponents, independent of $i$, $b$, and the prefix.
+
+* Closure can use $O(I^3)$ Boolean operations on two flat reachability
+  tables. In the labeling routine both grid order and the count and
+  magnitude of isolating weights are at most $P$. The prime search
+  and the packed-weight computation use polynomially many operations
+  in these bounds. Forming powers of two, Lagrange products and their
+  sums uses integers of polynomially many bits, including intermediate
+  products. The transfer numerators are polynomial determinants. Bird's
+  recurrence stores one matrix per stage and uses $O(L^4)$ polynomial
+  operations for an order-$L$ determinant. Each stage adds one factor
+  from the original matrix and sums polynomially many terms, so degrees
+  and coefficient bit lengths grow by at most a polynomial per stage.
+* At any level $j\le b$, $d_j\le d_b\le P$. Generate the two lists of
+  monomials by adding one index to a previously deduplicated multiset
+  and deduplicating again. Each one-sided list has size at most $d_j$.
+  There are at most $|U|d_{j-1}$ candidate columns, and computing
+  each entry by rebuilding the whole coefficient table still costs only
+  a polynomial in $P$. Store the previous table before starting the
+  next degree. The degree/height bounds in §6 apply. Each pivot round
+  scans and updates at most the full rectangle. Bareiss products,
+  differences, and division by the previous minor use polynomials of
+  polynomial degree and bit length. For exact division, recover the
+  quotient coefficients from low to high using the lowest nonzero
+  denominator coefficient. The quotient is itself a bounded minor.
+  Each intermediate dividend is a coefficient minus a partial convolution
+  of two bounded polynomials, so its bit length is polynomial as well.
+  Store the updated rectangle before beginning the next round.
+* The number of probes, including duplicates, is at most $2^b d_b$.
+  Each probe may scan all vertices and all listed members. For each
+  region the connectivity, color tests, and counter construction use
+  only polynomially many finite scans. There are $O(N^2)$ clauses and
+  at most $N+1$ distinct search stages per region. Replaying the visited
+  queries to check for timeouts is a constant number of passes. Each
+  call requires polynomial input length and at most $t$ transitions.
+  Here $N\le2346m^2$. Store the coloring as a fresh table when
+  advancing to the next prefix.
+
+These bounds cover both the number of operations and every operand size.
+For a tape implementation use schoolbook arithmetic, a sequential file
+of records for each intermediate table and a scan for any indexed
+access. The total number of records written in a trial is polynomial in
+$P$ since each operation writes at most polynomially many records.
+Their widths, scan counters and loop indices also have polynomially many
+bits. Even copying a whole table per lookup therefore incurs at most
+polynomial overhead. The number of nested algorithmic phases is fixed,
+and all recurrences of growing depth use materialized previous stages.
+This gives $P^{O(1)}$ bit operations per trial, including unsuccessful
+ones. It does not require the cost of any particular compiler or runtime
+to match the formal charges exactly.
+
+For any index $i$ the search has finished by fuel
+$T_i=\max(1,q_i,\mathrm{SATcap}(N))$, where the cap bounds the time of
+an $N$-variable call of the stated polynomial length. The algorithm
+does not compute the SAT cap. By that fuel there are at most
+$T_i(1+\lfloor\log_2 m\rfloor)$ trials. Over all prefixes, bound $n_0$
+by $I$ in $q_i$. The resulting total is polynomial in $I+T_i$ for
+**every** scheduled $i$. Minimizing this bound gives the qualitative
+argument above, and an index with $2^i=\Theta((\log m)^{1/4})$ gives
+the quantitative one. A fixed polynomial only multiplies the exponent
+by a constant and changes the fixed polynomial degree in $I$.
+
 ## 10. Corollary and scope
 
 Under the same premises, **Edge Bipartization** has the same bounds.

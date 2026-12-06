@@ -1,5 +1,6 @@
 name = "oct"
 defaultTargets = ["OCT"]
+allowNonModules = true
 
 [[require]]
 name = "mathlib"

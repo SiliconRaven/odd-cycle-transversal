@@ -125,4 +125,3 @@ theorem solve_iff (pre : Solver.Preprocess) (hp : Solver.Covers pre)
   Iterative.solve_iff _ _ _ _
 
 end OCT.Adaptive
-

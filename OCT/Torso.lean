@@ -204,4 +204,3 @@ theorem canonical (G : Instance W H) (hg : Enumerates G) {k : ℕ}
   simpa only [map_interior] using (isCut_iff _).mp hc.cut
 
 end OCT.Torso
-

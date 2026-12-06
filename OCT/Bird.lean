@@ -6,4 +6,3 @@ public theorem OCT.bird_eq_det {R : Type*} [CommRing R] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) R) :
     A.det = BirdDet.Spec.birdDet A :=
   BirdDet.birdDetSpec_eq_det A
-

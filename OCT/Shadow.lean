@@ -156,7 +156,7 @@ theorem layer_spec (j : ℕ) :
     L.card ≤ Fintype.card (Row S T j) ∧ (∀ Y ∈ L, Y.card = j) ∧
       ∀ X : Finset U, Separates v a b X → ∀ Y ⊆ X, Y.card = j → Y ∈ L := by
   induction j with
-  | zero => simp [layer, row_count]
+  | zero => simp [layer]
   | succ j ih =>
     let L := layer scan v a b j
     let s := extend L

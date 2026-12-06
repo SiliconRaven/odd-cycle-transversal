@@ -326,4 +326,3 @@ theorem matchable_iff_le_blocker (hdiag : ∀ u, E u (.inl u)) :
   cases c <;> exact hh.2
 
 end OCT.Paths
-

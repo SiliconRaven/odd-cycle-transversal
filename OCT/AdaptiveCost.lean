@@ -243,4 +243,3 @@ theorem solveWork_le (ok : Adaptive.Ready lim) (hs : Fuel.Spec lim dec ticks)
   exact Nat.mul_le_mul_right _ (by omega : I ≤ I+T+2)
 
 end OCT.AdaptiveCost
-

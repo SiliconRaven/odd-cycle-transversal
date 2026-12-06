@@ -473,4 +473,3 @@ theorem bitWork_le (n d b : ℕ) : bitWork n d b ≤ (4+n+d+b)^24 := by
     _ = _ := by simp only [u, Nat.add_assoc]
 
 end OCT.Determinant
-
