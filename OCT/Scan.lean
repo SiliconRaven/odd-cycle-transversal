@@ -93,6 +93,12 @@ def columnList [LinearOrder U] (s : Finset (Finset U)) : List (Finset U) :=
   letI := LinearOrder.lift' _ (columnKey_injective (U := U))
   sorted s
 
+@[simp] theorem mem_columnList [LinearOrder U] (s : Finset (Finset U)) (i : Finset U) :
+    i ∈ columnList s ↔ i ∈ s := by simp [columnList, sorted]
+
+@[simp] theorem length_columnList [LinearOrder U] (s : Finset (Finset U)) :
+    (columnList s).length = s.card := by simp [columnList, sorted]
+
 def scan (U S T : Type) [Fintype S] [Fintype T] [LinearOrder U] [LinearOrder S] [LinearOrder T]
     [DecidableEq S] [DecidableEq T] :
     Shadow.Scan U S T where
