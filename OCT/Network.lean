@@ -445,4 +445,158 @@ def reverse (E : Vertex W H → Vertex W H → Prop) (v : H) (u : H ⊕ Port W) 
   | .inl a => E (.inl v) (.inl a)
   | .inr p => E (.inl v) (snk p)
 
+private def onForward (R : (H ⊕ H) ⊕ Port W → Prop) : Vertex W H → Prop
+  | .inl u => R (.inl (.inl u))
+  | .inr (.inl p) => R (.inr p)
+  | .inr (.inr _) => True
+
+private def forwardDeleted (Y : Finset ((H ⊕ H) ⊕ Port W)) : Finset (Vertex W H) :=
+  Y.toLeft.toLeft.disjSum (Y.toRight.disjSum ∅)
+
+omit [DecidableEq H] in
+private theorem project_forward (s : Shape E) {T : Finset H} {Y}
+    (b : Blocked (forward E) (D.disjSum T) (sources K c) Y) :
+    Closest.Cut E (start K c) (· ∈ interior D) (· ∈ forwardDeleted Y) ∧
+      ∀ x ∈ T, (∃ u, Closest.Reach E (start K c) (· ∈ forwardDeleted Y) u ∧ E u (.inl x)) →
+        x ∈ Y.toLeft.toRight := by
+  obtain ⟨R,hp,he,ht⟩ := b
+  have step (u) (v : H ⊕ H) (e : E u (.inl (Sum.elim id id v)))
+      (r : onForward R u) (hd : Sum.inl v ∉ Y) : R (.inl v) := by
+    rcases u with u | (p | q)
+    · exact he (.inl (.inl u)) v (Or.inr e) r hd
+    · exact he (.inr p) v (Or.inr e) r hd
+    · exact (s.sink q _ e).elim
+  have reach : ∀ v, Closest.Reach E (start K c) (· ∈ forwardDeleted Y) v →
+      onForward R v := by
+    intro v path
+    induction path with
+    | @start v hv hd =>
+      rcases v with u | (p | q)
+      · exact hv.elim
+      · exact hp p hv (by simpa [forwardDeleted] using hd)
+      · exact hv.elim
+    | @step u v _ e hd ih =>
+      rcases v with v | (p | q)
+      · exact step u (.inl v) e ih (by simpa [forwardDeleted] using hd)
+      · exact (s.source u p e).elim
+      · trivial
+  constructor
+  · rintro (u | p) path hd
+    · exact ht (.inl u) (by simpa [interior] using hd) (reach _ path)
+    · simp [interior] at hd
+  · rintro x hx ⟨u,path,e⟩
+    by_contra hd
+    exact ht (.inr x) (by simpa using hx)
+      (step u (.inr x) e (reach _ path) (by simpa using hd))
+
+omit [DecidableEq H] in
+private theorem Canonical.bound (h : Canonical E K c D) {Y : Finset (Vertex W H)}
+    (blocks : Closest.Cut E (start K c) (· ∈ interior D) (· ∈ Y)) :
+    D.card ≤ Y.card := by
+  apply h.minimum
+  intro v path
+  apply h.cut
+  induction path with
+  | start hv hd => exact .start hv (blocks _ (.start hv hd))
+  | step prev e hd ih => exact .step ih e (blocks _ (.step prev e hd))
+
+omit [DecidableEq W] [DecidableEq H] in
+private theorem card_forwardDeleted (Y : Finset ((H ⊕ H) ⊕ Port W)) :
+    (forwardDeleted Y).card + Y.toLeft.toRight.card = Y.card := by
+  have := Finset.card_toLeft_add_card_toRight (u := Y)
+  have := Finset.card_toLeft_add_card_toRight (u := Y.toLeft)
+  simp only [forwardDeleted, Finset.card_disjSum, Finset.card_empty, Nat.add_zero]
+  omega
+
+omit [DecidableEq H] in
+theorem Canonical.forward (h : Canonical E K c D) (s : Shape E) :
+    ∀ Y, Blocked (Network.forward E) (D.disjSum ∅) (sources K c) Y →
+      (D.disjSum (∅ : Finset H)).card ≤ Y.card := by
+  intro Y b
+  have := h.bound (project_forward s b).1
+  have := card_forwardDeleted Y
+  simp only [Finset.card_disjSum, Finset.card_empty, Nat.add_zero]
+  omega
+
+theorem Canonical.forward_extra (h : Canonical E K c D) (s : Shape E)
+    {x : H} (hx : x ∈ D) :
+    ∀ Y, Blocked (Network.forward E) (D.disjSum {x}) (sources K c) Y →
+      (D.disjSum {x}).card ≤ Y.card := by
+  intro Y b
+  obtain ⟨blocks,copy⟩ := project_forward s b
+  have low := h.bound blocks
+  have eq := card_forwardDeleted Y
+  simp only [Finset.card_disjSum, Finset.card_singleton]
+  by_contra! bad
+  have pred := h.extra hx (by omega) blocks
+  have pos := Finset.card_pos.mpr ⟨x,copy x (by simp) pred⟩
+  omega
+
+omit [DecidableEq H] in
+theorem forward_blocked [Fintype H] {x : H} (hx : x ∉ D)
+    (hv : x ∉ reachable E K c D) :
+    ∃ Y, Blocked (forward E) (D.disjSum {x}) (sources K c) Y ∧
+      Y.card < (D.disjSum {x}).card := by
+  let side : (H ⊕ H) ⊕ Port W → Prop
+    | .inl (.inl a) => a ∈ reachable E K c D
+    | .inl (.inr a) => a ≠ x
+    | .inr p => p ∈ sources K c
+  let Y : Finset ((H ⊕ H) ⊕ Port W) := (D.disjSum ∅).disjSum ∅
+  refine ⟨Y, ⟨side,fun p hp _ => hp,?_,?_⟩, by simp [Y]⟩
+  · intro u v e r hd
+    rcases e with eq | e
+    · exact eq ▸ r
+    have go (live : Sum.elim id id v ∉ D) : Sum.elim id id v ∈ reachable E K c D := by
+      rcases u with (u | u) | p
+      · exact reachable_step r e live
+      · exact e.elim
+      · exact mem_reachable.mpr (.step (.start (v := src p) r (by simp [interior])) e
+          (by simpa [interior] using live))
+    rcases v with v | v
+    · exact go (by simpa [Y] using hd)
+    · intro eq
+      subst v
+      exact hv (go hx)
+  · rintro (v | v) hm r
+    · exact Finset.disjoint_left.mp reachable_disjoint r (by simpa using hm)
+    · exact r (by simpa using hm)
+
+omit [DecidableEq H] in
+theorem Canonical.reverse (h : Canonical E K c D) (s : Shape E) :
+    ∀ Y, Blocked (Network.reverse E) D (sinks K c) Y → D.card ≤ Y.card := by
+  rintro Y ⟨R,hq,he,ht⟩
+  let Z : Finset (Vertex W H) := Y.toLeft.disjSum (Finset.disjSum ∅ Y.toRight)
+  let side : Vertex W H → Prop
+    | .inl u => R (.inl u)
+    | .inr (.inl _) => True
+    | .inr (.inr q) => R (.inr q)
+  have free : ∀ v, side v → v ∉ interior D := by
+    rintro (u | p) r hd
+    · exact ht u (by simpa [interior] using hd) r
+    · simp [interior] at hd
+  have back : ∀ u v, E u v → u ∉ Z → side v → side u := by
+    rintro (u | (p | q)) v e hu rv
+    · have nd : Sum.inl u ∉ Y := by simpa [Z] using hu
+      rcases v with v | (p | q)
+      · exact he (.inl v) u (.inr e) rv nd
+      · exact (s.source _ p e).elim
+      · exact he (.inr q) u (.inr e) rv nd
+    · trivial
+    · exact (s.sink q _ e).elim
+  have transfer : ∀ v, Closest.Reach E (start K c) (· ∈ Z) v → side v →
+      Closest.Reach E (start K c) (· ∈ interior D) v := by
+    intro v path
+    induction path with
+    | start hv _ => exact fun rv => .start hv (free _ rv)
+    | step prev e _ ih =>
+      exact fun rv => .step (ih (back _ _ e (not_deleted prev) rv)) e (free _ rv)
+  have sep : IsCut E K c Z := by
+    rintro (u | (p | q)) path f
+    · exact f
+    · exact f
+    · have live : Sum.inr q ∉ Y := by simpa [Z] using not_deleted path
+      exact h.cut _ (transfer _ path (hq q f live)) f
+  simpa only [Z, Finset.card_disjSum, Finset.card_empty, Nat.zero_add,
+    Finset.card_toLeft_add_card_toRight] using h.minimum Z sep
+
 end OCT.Network
