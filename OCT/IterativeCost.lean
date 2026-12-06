@@ -122,6 +122,33 @@ theorem advanceWork_le {B : ℕ} (h : Bounded q (Fintype.card V) k B)
       have hh : (insert v a.1).card ≤ (insert v S).card := Finset.card_le_card (ha.enlarge v).1
       omega
 
+omit [LinearOrder V] [Fintype V] dec in
+private theorem cast_calls {S T : Finset V} {n m : ℕ}
+    (h : Result G S k n = Result G T k m) (r : Result G S k n)
+    (hst : S = T) (hnm : n = m) : (cast h r).calls = r.calls := by
+  subst T
+  subst m
+  rfl
+
+omit [Fintype V] in
+theorem advance_calls (S : Finset V) (a : Solution V) (ha : Valid G S k a) (v : V) :
+    (advance o ok G k S a ha v).calls = if (insert v a.1).card ≤ k then 0 else 1 := by
+  unfold advance
+  dsimp only
+  split
+  · simp [Result.yes, *]
+  · split <;> simp [Result.yes, Result.no, *]
+
+omit [Fintype V] in
+theorem calls_step (vs : List V) (v : V) :
+    (prefixes o ok G k (v :: vs)).calls = (prefixes o ok G k vs).calls +
+      ((prefixes o ok G k vs).found.map (fun a => if (insert v a.1).card ≤ k then 0 else 1)).getD 0 := by
+  rw [prefixes]
+  dsimp only
+  split <;> simp [Result.no, advance_calls, *] <;>
+    rw [cast_calls G k _ _ (by simp) (by simp)]
+
+
 def afterWork (vs : List V) (r : Result G vs.toFinset k vs.length) (v : V) : ℕ :=
   match eq : r.found with
   | none => BitWork.word (width I)
@@ -135,30 +162,53 @@ def prefixWork : List V → ℕ
   | v :: vs =>
     prefixWork vs + afterWork q G k I vs (prefixes o ok G k vs) v
 
-theorem prefixWork_le {B : ℕ} (h : Bounded q (Fintype.card V) k B) (vs : List V) :
-    prefixWork q o ok G k I vs ≤ vs.length * (stepWork I + B) := by
+theorem prefixWork_calls {B : ℕ} (h : Bounded q (Fintype.card V) k B) (vs : List V) :
+    prefixWork q o ok G k I vs ≤ vs.length * stepWork I + (prefixes o ok G k vs).calls * B := by
   induction vs with
   | nil => simp [prefixWork]
   | cons v vs ih =>
-    rw [prefixWork, List.length_cons, Nat.succ_mul]
-    refine Nat.add_le_add ih ?_
-    unfold afterWork
-    split
-    · unfold stepWork enlarge
-      omega
-    · exact advanceWork_le q G k I h _ _ _ _
+    rw [prefixWork, calls_step, List.length_cons, Nat.succ_mul, Nat.add_mul]
+    have hh : afterWork q G k I vs (prefixes o ok G k vs) v ≤ stepWork I +
+        ((prefixes o ok G k vs).found.map (fun a => if (insert v a.1).card ≤ k then 0 else 1)).getD 0 * B := by
+      unfold afterWork
+      split
+      · unfold stepWork enlarge
+        omega
+      · rename_i a eq
+        simp only [eq, Option.map_some, Option.getD_some]
+        by_cases ha : (insert v a.1).card ≤ k
+        · simp [advanceWork, ha, stepWork]
+          omega
+        · rw [ite_eq_right ha, one_mul]
+          exact advanceWork_le q G k I h _ _ _ _
+    omega
+
+theorem prefixWork_le {B : ℕ} (h : Bounded q (Fintype.card V) k B) (vs : List V) :
+    prefixWork q o ok G k I vs ≤ vs.length * (stepWork I + B) := by
+  rw [Nat.mul_add]
+  exact (prefixWork_calls q o ok G k I h vs).trans
+    (Nat.add_le_add_left (Nat.mul_le_mul_right B (prefixes o ok G k vs).bound) _)
 
 def solveWork : ℕ :=
   setup I + if Fintype.card V ≤ k then 0
     else prefixWork q o ok G k I ((Finset.univ : Finset V).sort (· ≤ ·))
 
+theorem solveWork_calls {B : ℕ} (h : Bounded q (Fintype.card V) k B) :
+    solveWork q o ok G k I ≤
+      setup I + Fintype.card V * stepWork I + (solve o ok G k).calls * B := by
+  unfold solveWork solve
+  by_cases hk : Fintype.card V ≤ k
+  · simp [hk,Result.yes]
+  · simp only [hk, dite_false, ite_false, eq_mp_eq_cast]
+    rw [cast_calls G k _ _ (by simp) (by simp), Nat.add_assoc]
+    apply Nat.add_le_add_left
+    simpa using prefixWork_calls q o ok G k I h ((Finset.univ : Finset V).sort (· ≤ ·))
+
 theorem solveWork_le {B : ℕ} (h : Bounded q (Fintype.card V) k B) :
     solveWork q o ok G k I ≤ setup I + Fintype.card V * (stepWork I + B) := by
-  unfold solveWork
-  apply Nat.add_le_add_left
-  split
-  · omega
-  · simpa using prefixWork_le q o ok G k I h ((Finset.univ : Finset V).sort (· ≤ ·))
+  rw [Nat.mul_add, ← Nat.add_assoc]
+  exact (solveWork_calls q o ok G k I h).trans
+    (Nat.add_le_add_left (Nat.mul_le_mul_right B (solve o ok G k).bound) _)
 
 /-- Absorb the polynomial overhead into the same per-configuration resource
 base. The exponent increment does not depend on the local solver. -/
