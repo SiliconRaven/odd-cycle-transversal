@@ -43,7 +43,7 @@ private def pairBit (d : ℕ) : Fin d × Bool ≃ Fin (d*2) :=
 private def triple (r d : ℕ) : Fin r × Fin d × Bool ≃ Fin (r*(d*2)) :=
   (Equiv.prodCongr (Equiv.refl _) (pairBit d)).trans finProdFinEquiv
 
-private def join {A B : Type} {m n : ℕ} (a : A ≃ Fin m) (b : B ≃ Fin n) : A ⊕ B ≃ Fin (m+n) :=
+def join {A B : Type} {m n : ℕ} (a : A ≃ Fin m) (b : B ≃ Fin n) : A ⊕ B ≃ Fin (m+n) :=
   (Equiv.sumCongr a b).trans finSumFinEquiv
 
 def number (r h : ℕ) : Vtx r h ≃ Fin (order r h) :=
@@ -158,7 +158,7 @@ theorem congr (hp : Test src p) (eq : ∀ x, p x ↔ q x) : Test src q := by
   obtain ⟨b, hb, ok⟩ := hp
   exact ⟨b, hb, fun x => (ok x).trans (eq x)⟩
 
-private theorem const (a : Prop) : Test src (fun _ => a) := by
+theorem const (a : Prop) : Test src (fun _ => a) := by
   classical
   exact ⟨fun _ => decide a, Poly.constant _ _, by simp⟩
 
@@ -185,7 +185,7 @@ private theorem anyBit {p : X → Bool → Prop} (hp : ∀ b, Test src (fun x =>
     Test src (fun x => ∃ b, p x b) :=
   ((hp false).either (hp true)).congr (fun _ => by simp)
 
-private theorem anyFin {p : (x : X) → Fin (n x) → Prop} (hn : Poly src (fun x => unary (n x)))
+theorem anyFin {p : (x : X) → Fin (n x) → Prop} (hn : Poly src (fun x => unary (n x)))
     (hp : Test (indexed src) (fun z : Index n => p z.1 z.2)) :
     Test src (fun x => ∃ i, p x i) := by
   obtain ⟨b,hb,ok⟩ := hp
@@ -365,20 +365,24 @@ theorem order_bound {r n : ℕ} (hn : 0 < n) (hr : r ≤ n) :
       gcongr <;> omega
     _ ≤ _ := by nlinarith [Nat.zero_le (n^3), Nat.zero_le (n^4), Nat.zero_le (n^5)]
 
+theorem unary_budget (G : (x : X) → GraphInput (n x)) (hr : ∀ x, r x ≤ n x) :
+    Poly (fun x => Tape.input (G x) (r x)) (fun x => unary (r x)) := by
+  let inp := fun x => Tape.input (G x) (r x)
+  have hn : Poly inp (fun x => unary (n x)) := (Poly.refl inp).left.left
+  refine hn.of_lt_test hr ?_
+  intro Y t f j pre idx
+  have bin : Poly t (fun y => enc (r (f y) : ℤ)) := pre.right
+  simpa using idx.intNatCast.intLt bin
+
 theorem input_sizes (G : (x : X) → GraphInput (n x)) (hp : ∀ x, 0 < n x) (hr : ∀ x, r x ≤ n x) :
     Sizes (fun x => Tape.input (G x) (r x)) r (fun x => Nat.clog 2 (n x)) := by
   let inp := fun x => Tape.input (G x) (r x)
   let depth := fun x => Nat.clog 2 (n x)
   have hn : Poly inp (fun x => unary (n x)) := (Poly.refl inp).left.left
-  have ranks : Poly inp (fun x => unary (r x)) := by
-    refine hn.of_lt_test hr ?_
-    intro Y t f j pre idx
-    have bin : Poly t (fun y => enc (r (f y) : ℤ)) := pre.right
-    simpa using idx.intNatCast.intLt bin
   have width : Poly inp (fun x => unary (2^depth x)) :=
     ((hn.add hn).powCap2 hn.clog2).congr (fun _ => rfl)
       (fun x => congrArg unary (min_eq_right (width_le (hp x))))
-  exact ⟨ranks, hn.clog2, width⟩
+  exact ⟨unary_budget G hr, hn.clog2, width⟩
 
 /-- The same bit-stack program works for all permitted orders, graphs and binary
 budgets. The guard `r ≤ n` allows conversion to unary for the internal loops. -/
