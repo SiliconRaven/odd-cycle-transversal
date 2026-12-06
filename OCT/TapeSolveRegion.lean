@@ -1,5 +1,5 @@
 import OCT.TapeSAT
-import OCT.TapeBall
+import OCT.TapeCNF
 import OCT.TapeRecover
 
 /-! One bounded search on a deletion region. Every positive result includes
@@ -135,5 +135,26 @@ theorem Poly.solveQuery (ht : Poly src (fun x => unary (t x)))
   refine code.congr (fun _ => rfl) (fun x => ?_)
   unfold Region.solve
   rcases TapeSAT.run P (t x) (query (G x) (hg x) (J x) (k x) (extra x)) with _ | ⟨_ | _,_⟩ <;> rfl
+
+theorem Poly.regionLabels (h : Poly src (fun x => fullCode (G x) (hg x)))
+    (hj : Poly src (fun x => mask (G x) (hg x) (J x))) :
+    Poly src (fun x => unary (CNF.labels (CNF.region (G x) (J x))).length) := by
+  let R := fun x => CNF.region (G x) (J x)
+  let r := fun x => enumerates (G x) (hg x) (J x)
+  have m := (given R r (Poly.region G hg J h hj)).m
+  refine ((Poly.constant src (unary 23)).mul m).congr (fun _ => rfl) (fun x => ?_)
+  change unary (23*Fintype.card (CNF.Region (W x) (J x))) = unary (CNF.labels (R x)).length
+  rw [CNF.labels_length, ← List.toFinset_card_of_nodup (r x).wnodup, (r x).wtotal, Finset.card_univ]
+
+theorem Poly.solveRegion (ht : Poly src (fun x => unary (t x)))
+    (h : Poly src (fun x => fullCode (G x) (hg x)))
+    (hj : Poly src (fun x => mask (G x) (hg x) (J x)))
+    (hk : Poly src (fun x => unary (k x))) (he : Poly src (fun x => unary (extra x))) :
+    Poly src (fun x => resultCode (G x) (hg x) (Region.solve P (t x) (G x) (hg x) (J x) (k x) (extra x))) := by
+  let R := fun x => CNF.region (G x) (J x)
+  let r := fun x => enumerates (G x) (hg x) (J x)
+  have n := (Poly.regionLabels G hg J h hj).add he
+  have f := Poly.budgeted R r (fun x => allLabels (R x) (r x)) extra (Poly.region G hg J h hj) hk
+  exact Poly.solveQuery G hg J P ht h hj (n.satPad f)
 
 end OCT.Stack
