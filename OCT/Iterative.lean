@@ -1,5 +1,5 @@
 import OCT.Network
-import Mathlib.Combinatorics.SimpleGraph.Basic
+import Mathlib.Combinatorics.SimpleGraph.Bipartite
 import Mathlib.Data.Finset.Sort
 
 /-! Iterative compression (§2). The algorithm processes the input list
@@ -49,6 +49,27 @@ theorem Valid.restrict [DecidableEq V] {T : Finset V} (sub : T ⊆ S) {a : Solut
     h.2.1, ?_⟩
   exact fun u v e hu hv du dv => h.2.2 u v e (sub hu) (sub hv)
     (fun d => du (Finset.mem_inter.mpr ⟨d,hu⟩)) (fun d => dv (Finset.mem_inter.mpr ⟨d,hv⟩))
+
+/-- The deletion predicate is exactly bipartiteness of the induced graph on
+the remaining vertices, including when there are no remaining vertices. -/
+theorem valid_iff_bipartite (D : Finset V) :
+    (∃ c, Valid G S k (D,c)) ↔ D ⊆ S ∧ D.card ≤ k ∧
+      (G.induce {u | u ∈ S ∧ u ∉ D}).IsBipartite := by
+  classical
+  let T := {u | u ∈ S ∧ u ∉ D}
+  constructor
+  · rintro ⟨c,sub,hb,hc⟩
+    let t : (G.induce T).Coloring Bool :=
+      SimpleGraph.Coloring.mk (fun u => c u)
+        (fun {u v} e => hc u v e u.property.1 v.property.1 u.property.2 v.property.2)
+    exact ⟨sub,hb,⟨(G.induce T).recolorOfEquiv finTwoEquiv.symm t⟩⟩
+  · rintro ⟨sub,hb,⟨t⟩⟩
+    let b := (G.induce T).recolorOfEquiv finTwoEquiv t
+    refine ⟨fun u => if h : u ∈ T then b ⟨u,h⟩ else false, sub,hb,?_⟩
+    intro u v e hu hv du dv
+    have uT : u ∈ T := ⟨hu,du⟩
+    have vT : v ∈ T := ⟨hv,dv⟩
+    simpa [uT,vT] using b.valid (v := ⟨u,uT⟩) (w := ⟨v,vT⟩) e
 
 variable [LinearOrder V]
 
@@ -239,5 +260,15 @@ def solve [Fintype V] (o : Oracle) (ok : Correct o) (G : SimpleGraph V) [Decidab
   else
     let r := prefixes o ok G k ((Finset.univ : Finset V).sort (· ≤ ·))
     simpa only [Finset.sort_toFinset, Finset.length_sort, Finset.card_univ] using r
+
+theorem solve_iff [Fintype V] (o : Oracle) (ok : Correct o)
+    (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
+    (solve o ok G k).found.isSome = true ↔ ∃ D : Finset V, D.card ≤ k ∧
+      (G.induce {u | u ∉ D}).IsBipartite := by
+  rw [Result.isSome_iff]
+  simp only [Prod.exists,valid_iff_bipartite,Finset.subset_univ,true_and]
+  refine exists_congr fun D => ?_
+  have eq : {u | u ∈ (Finset.univ : Finset V) ∧ u ∉ D} = {u | u ∉ D} := by ext; simp
+  rw [eq]
 
 end OCT.Iterative
