@@ -185,5 +185,187 @@ theorem rep_det [Fintype U] [DecidableEq U] (ρ : Fin n ≃ U) {d : ℕ}
   rw [← Matrix.det_submatrix_equiv_self ρ M, OCT.bird_eq_det]
   exact rep_detFin_spec (fun i j => hA (ρ i) (ρ j)) (fun i j => hM (ρ i) (ρ j))
 
+/-! Degree and bit growth during the executable recurrence. -/
+
+/-- Increment per layer. Unlike general iterated multiplication, each
+product has one operand from the original matrix. -/
+def growth (n d b : ℕ) := b + n*d + 1 + n
+
+theorem entry_small {d f b a : ℕ} {M N : Square n Poly}
+    (hM : ∀ i j, Small (M i j) d b) (hN : ∀ i j, Small (N i j) f a)
+    (h : f+d ≤ n*d) (i j : Fin n) :
+    (entry i j).all (fun x => Small (x.val M N) (f+d) (a + growth n d b)) := by
+  have mul (u v x y) : Small (N u v * M x y) (f+d) (a+b+(f+d)) :=
+    (hN _ _).mul (hM _ _)
+  have sub (k) : Small (N i k * M k j - N k k * M i j) (f+d) (a+b+(f+d)+1) :=
+    (mul ..).sub (mul ..)
+  have card : (Finset.Ioi i).card ≤ 2^n :=
+    (by simpa using Finset.card_le_univ (Finset.Ioi i) : _ ≤ n).trans Nat.lt_two_pow_self.le
+  have hs := Small.sum (Finset.Ioi i) _ card (fun k _ => sub k)
+  unfold growth
+  have hm (u v x y) : (Expr.mul (.old u v) (.input x y)).all
+      (fun e => Small (e.val M N) (f+d) (a+(b+n*d+1+n))) :=
+    ⟨(mul ..).mono le_rfl (by omega),
+     (hN u v).mono (by omega) (by omega), (hM x y).mono (by omega) (by omega)⟩
+  exact ⟨hs.mono le_rfl (by omega),
+    fun k => ⟨(sub k).mono le_rfl (by omega), hm .., hm ..⟩⟩
+
+theorem iterate_small {d b : ℕ} {M : Square n Poly} (hM : ∀ i j, Small (M i j) d b)
+    {t : ℕ} (ht : t < n) (i j : Fin n) :
+    Small (spec M t i j) ((t+1)*d) (b + t * growth n d b) := by
+  induction t generalizing i j with
+  | zero => simpa [spec] using hM i j
+  | succ t ih =>
+    have he := entry_small hM (ih (by omega)) (by
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right d ht) i j
+    rw [spec_step, ← entry_val, Nat.succ_mul, Nat.succ_mul t (growth n d b), ← Nat.add_assoc]
+    exact he.1
+
+/-- This bounds all polynomial instructions, including multiplication
+and subtraction nodes inside a single table entry. -/
+theorem intermediates_small {d b : ℕ} {M : Square n Poly} (hM : ∀ i j, Small (M i j) d b)
+    {t : ℕ} (ht : t+1 < n) (i j : Fin n) :
+    (entry i j).all (fun e => Small (e.val M (spec M t)) ((t+2)*d)
+      (b + (t+1) * growth n d b)) := by
+  have hd : (t+1)*d + d ≤ n*d := by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right d ht
+  rw [show (t+2)*d = (t+1)*d+d by ring, Nat.succ_mul t (growth n d b), ← Nat.add_assoc]
+  exact entry_small hM (iterate_small hM (by omega)) hd i j
+
+private theorem Expr.all_mono {P Q : Expr n → Prop} (e : Expr n)
+    (f : ∀ x, P x → Q x) (h : e.all P) : e.all Q := by
+  induction e with
+  | input i j => exact f _ h
+  | old i j => exact f _ h
+  | mul p q hp hq | sub p q hp hq => exact ⟨f _ h.1, hp h.2.1, hq h.2.2⟩
+  | sum s p ih => exact ⟨f _ h.1, fun k => ih k (h.2 k)⟩
+
+private theorem Expr.all_subtrees {P : Expr n → Prop} (e : Expr n) (h : e.all P) :
+    e.all (fun x => P x ∧ x.all P) := by
+  induction e with
+  | input i j | old i j => exact ⟨h,h⟩
+  | mul p q hp hq | sub p q hp hq => exact ⟨⟨h.1,h⟩, hp h.2.1, hq h.2.2⟩
+  | sum s p ih => exact ⟨⟨h.1,h⟩, fun k => ih k (h.2 k)⟩
+
+/-- Bound the actual integer lists at every node of a layer. -/
+theorem intermediates_bounded {d b : ℕ} {A : Square n (List ℤ)} {M : Square n Poly}
+    (hA : ∀ i j, Dense.Rep (A i j) (M i j)) (hM : ∀ i j, Small (M i j) d b)
+    {t : ℕ} (ht : t+1 < n) (i j : Fin n) :
+    (entry i j).all (fun e => ∀ k, |Dense.get
+      (e.run ((t+2)*d) (initial d A) (iterate d (initial d A) t)) k| ≤
+        (2 : ℤ) ^ (b + (t+1) * growth n d b)) := by
+  have hdeg := fun i j => (hM i j).1
+  have hi := initial_correct hA hdeg
+  have hr := (iterate_correct hi hdeg t).1
+  have h := (entry i j).all_subtrees (intermediates_small hM ht i j)
+  refine (entry i j).all_mono ?_ h
+  intro e he k
+  have hd : e.all (fun x => (x.val M (spec M t)).natDegree ≤ (t+2)*d) :=
+    e.all_mono (fun _ hx => hx.1) he.2
+  rw [(e.correct hi hr hd).coeff]
+  exact he.1.2 k
+
+theorem output_bounded [Fintype U] [DecidableEq U] (ρ : Fin n ≃ U) {d b : ℕ}
+    {A : Matrix U U (List ℤ)} {M : Matrix U U Poly}
+    (hA : ∀ i j, Dense.Rep (A i j) (M i j)) (hM : ∀ i j, Small (M i j) d b) (k : ℕ) :
+    |Dense.get (det ρ d A) k| ≤ (2 : ℤ) ^ (n*(b+n*d+n)) := by
+  rw [(rep_det ρ hA (fun i j => (hM i j).1)).coeff k]
+  have h := (Small.det' M hM).2 k
+  simpa only [← Fintype.card_congr ρ, Fintype.card_fin] using h
+
+/-- Any partial convolution sum, in any order, obeys the same bit
+bound as a full product at a stored coefficient. -/
+theorem convolution_partial {A B : List ℤ} {p q : Poly} {d f b a : ℕ}
+    (hA : Dense.Rep A p) (hB : Dense.Rep B q) (hp : Small p d b) (hq : Small q f a)
+    {k : ℕ} (hk : k ≤ d+f) {s : Finset ℕ} (hs : s ⊆ Finset.range (k+1)) :
+    |∑ i ∈ s, Dense.get A i * Dense.get B (k-i)| ≤ (2 : ℤ)^(b+a+(d+f)) := by
+  apply Small.sum_abs
+  · have hc := Finset.card_le_card hs
+    rw [Finset.card_range] at hc
+    exact hc.trans ((Nat.succ_le_succ hk).trans Nat.lt_two_pow_self)
+  · intro i _
+    rw [hA.coeff, hB.coeff, abs_mul, pow_add]
+    exact mul_le_mul (hp.2 _) (hq.2 _) (abs_nonneg _) (pow_nonneg (by decide) _)
+
+theorem sum_partial {p : Fin n → Poly} {d b : ℕ}
+    (hp : ∀ i, Small (p i) d b) (s : Finset (Fin n)) :
+    Small (∑ i ∈ s, p i) d (b+n) := by
+  apply Small.sum _ _ _ (fun i _ => hp i)
+  have hc : s.card ≤ n := by simpa using Finset.card_le_univ s
+  exact hc.trans Nat.lt_two_pow_self.le
+
+/-! Straight-line arithmetic size. A lookup of an integer coefficient or a
+previously stored polynomial, an integer operation, or a write costs one.
+This count is separate from indexing and bit costs. -/
+
+/-- Each convolution term reads two coefficients, multiplies and accumulates.
+Each coefficient of the product is written once. -/
+def mulOps (d : ℕ) := ∑ k ∈ Finset.range (d+1), (4*(k+1)+1)
+
+def Expr.ops (d : ℕ) : Expr n → ℕ
+  | .input .. | .old .. => 1
+  | .mul p q => p.ops d + q.ops d + mulOps d
+  | .sub p q => p.ops d + q.ops d + 4*(d+1)
+  | .sum s p => (∑ k, ((p k).ops d + 1)) + (d+1)*(3*s.card+1)
+
+/-- Count the entry computations and one write per table entry. -/
+def iterateOps (n d : ℕ) : ℕ → ℕ
+  | 0 => n^2 * (2*(d+1)+2)
+  | t+1 => iterateOps n d t + ∑ i : Fin n, ∑ j : Fin n, ((entry i j).ops ((t+2)*d) + 1)
+
+def detOps (n d : ℕ) :=
+  if n = 0 then 1 else iterateOps n d (n-1) + 1 + 3*(n*d+1)
+
+theorem mulOps_le (d : ℕ) : mulOps d ≤ (d+1)*(4*(d+1)+1) := by
+  unfold mulOps
+  calc
+    _ ≤ ∑ _ ∈ Finset.range (d+1), (4*(d+1)+1) := by
+      apply Finset.sum_le_sum
+      intro k hk
+      have := Finset.mem_range.mp hk
+      omega
+    _ = _ := by simp
+
+def entryBound (n D : ℕ) :=
+  n * (5 + 2*((D+1)*(4*(D+1)+1)) + 4*(D+1)) + (D+1)*(3*n+1) + 1
+
+theorem entryOps_le {d D : ℕ} (hd : d ≤ D) (i j : Fin n) :
+    (entry i j).ops d + 1 ≤ entryBound n D := by
+  have hc : (Finset.Ioi i).card ≤ n := by simpa using Finset.card_le_univ (Finset.Ioi i)
+  have hm : mulOps d ≤ (D+1)*(4*(D+1)+1) :=
+    (mulOps_le d).trans (Nat.mul_le_mul (by omega) (by omega))
+  simp only [entry, Expr.ops, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, Nat.cast_id, entryBound]
+  apply Nat.add_le_add_right
+  apply Nat.add_le_add
+  · exact Nat.mul_le_mul_left _ (by omega)
+  · exact Nat.mul_le_mul (by omega) (by omega)
+
+theorem iterateOps_le (n d t : ℕ) (ht : t < n) :
+    iterateOps n d t ≤ n^2 * (2*(d+1)+2) + t * n^2 * entryBound n (n*d) := by
+  induction t with
+  | zero => simp [iterateOps]
+  | succ t ih =>
+    rw [iterateOps]
+    have hd : (t+2)*d ≤ n*d := Nat.mul_le_mul_right d ht
+    have hh : (∑ i : Fin n, ∑ j : Fin n, ((entry i j).ops ((t+2)*d) + 1)) ≤
+        ∑ _ : Fin n, ∑ _ : Fin n, entryBound n (n*d) :=
+      Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => entryOps_le hd i j
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      Nat.cast_id] at hh
+    apply (Nat.add_le_add (ih (by omega)) hh).trans_eq
+    ring
+
+/-- Polynomial arithmetic count on integers of polynomially bounded size. -/
+theorem detOps_le (n d : ℕ) : detOps n d ≤
+    n^2 * (2*(d+1)+2) + n * n^2 * entryBound n (n*d) + 1 + 3*(n*d+1) := by
+  unfold detOps
+  split
+  · omega
+  · have h := iterateOps_le n d (n-1) (by omega)
+    have h' : (n-1)*n^2 * entryBound n (n*d) ≤ n*n^2 * entryBound n (n*d) :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+    omega
+
 end OCT.Determinant
 
