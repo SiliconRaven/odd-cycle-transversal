@@ -67,4 +67,13 @@ theorem Poly.intSum {f : X → ℕ → ℤ} (count : Poly src (fun x => unary (n
       (g.add h (by unfold q; omega)))
   exact count.ascend (F := F) (Poly.constant src (enc 0)) step bound
 
+theorem Poly.intFinSum {f : (x : X) → Fin (n x) → ℤ}
+    (count : Poly src (fun x => unary (n x)))
+    (term : Poly (indexed src) (fun z : Index n => enc (f z.1 z.2))) :
+    Poly src (fun x => enc (∑ i, f x i)) := by
+  let g (x : X) (i : ℕ) := if h : i < n x then f x ⟨i,h⟩ else 0
+  have cell : Poly (indexed src) (fun z : Index n => enc (g z.1 z.2)) := by
+    simpa [g] using term
+  simpa only [Finset.sum_fin_eq_sum_range] using count.intSum (f := g) cell
+
 end OCT.Stack
