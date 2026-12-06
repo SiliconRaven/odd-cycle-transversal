@@ -1,4 +1,4 @@
-import OCT.TapeArith
+import OCT.TapeSchoolbook
 import OCT.TapeWords
 import Mathlib.Data.Nat.Size
 
@@ -123,16 +123,11 @@ private theorem zero_test (n : ℕ) :
   · obtain ⟨b, bs, e⟩ := List.exists_cons_of_ne_nil (mt (bits_empty n).mp h)
     simp [h, e]
 
-private theorem val_zeroes (n : ℕ) : value (List.replicate n false) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [List.replicate_succ, value, ih]
-
 /-- Align two words for the ripple circuit. Padding stays local to the operation. -/
 private def pad (x y : ℤ) := x.natAbs.bits ++ List.replicate y.natAbs.bits.length false
 
 @[local simp] private theorem val_pad (x y : ℤ) : value (pad x y) = x.natAbs := by
-  simp [pad, val_cat, val_zeroes]
+  simp [pad, val_cat]
 
 private theorem pad_length (x y : ℤ) : (pad x y).length = (pad y x).length := by
   simp [pad, Nat.add_comm]
@@ -244,5 +239,82 @@ private theorem sign_lt (z : ℤ) : negBit z = decide (z < 0) := by
 theorem Poly.intLt (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
     Poly src (fun x => [decide (f x < g x)]) := by
   simpa [sign_lt] using (hf.intSub hg).intSign
+
+theorem Poly.intMul (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => enc (f x * g x)) := by
+  have hm := (hf.intMag.pair hg.intMag).trans (poly_timesBits _ _)
+  convert (polyXor hf.intSign hg.intSign).intSigned hm using 1
+  funext x
+  rw [timesBits_spec, value_bits, value_bits]
+  conv_lhs => rw [← BitWork.unpack (f x), ← BitWork.unpack (g x)]
+  cases negBit (f x) <;> cases negBit (g x) <;> simp [signed]
+
+/-- Both results of truncated division, including Lean's totalization at zero. -/
+private theorem polyQuotRem (hf : Poly src (fun x => enc (f x)))
+    (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => pack (enc ((f x).tdiv (g x))) (enc ((f x).tmod (g x)))) := by
+  have hm := (hf.intMag.pair hg.intMag).trans (poly_divBits _ _)
+  have hq := (polyXor hf.intSign hg.intSign).intSigned hm.left
+  have hr := hf.intSign.intSigned hm.right
+  have h := hg.intZero.ite ((Poly.constant src (enc 0)).pair hf) (hq.pair hr)
+  convert h using 1
+  funext x
+  by_cases hy : g x = 0
+  · simp [hy]
+  · have hp : 0 < value (g x).natAbs.bits := by simp [hy]
+    have eq := divBits_spec (f x).natAbs.bits (g x).natAbs.bits hp
+    simp only [value_bits, Prod.mk.injEq] at eq
+    simp only [hy, decide_false, Bool.false_eq_true, ↓reduceIte, eq.1, eq.2]
+    cases f x <;> cases g x <;> rfl
+
+theorem Poly.intTdiv (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => enc ((f x).tdiv (g x))) := (polyQuotRem hf hg).left
+
+theorem Poly.intTmod (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => enc ((f x).tmod (g x))) := (polyQuotRem hf hg).right
+
+private theorem sign_eq (z : ℤ) :
+    (if decide (z = 0) then 0 else if negBit z then -1 else 1) = z.sign := by
+  cases z with
+  | ofNat n => cases n <;> rfl
+  | negSucc n => rfl
+
+/-- Euclidean quotient, with a sign correction for negative nonmultiples. -/
+theorem Poly.intDiv (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => enc (f x / g x)) := by
+  have hz := Poly.constant src (enc 0)
+  have hsg := hg.intZero.intIte hz
+    (hg.intSign.intIte (Poly.constant src (enc (-1))) (Poly.constant src (enc 1)))
+  have hc := hf.intSign.not.or (hf.intTmod hg).intZero
+  have h := (hf.intTdiv hg).intSub (hc.intIte hz hsg)
+  convert h using 1
+  funext x
+  rw [Int.ediv_eq_tdiv, sign_eq, sign_lt]
+  simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+    decide_eq_true_eq, not_lt, Int.dvd_iff_tmod_eq_zero]
+
+theorem Poly.intMod (hf : Poly src (fun x => enc (f x))) (hg : Poly src (fun x => enc (g x))) :
+    Poly src (fun x => enc (f x % g x)) := by
+  simpa only [Int.emod_def] using hf.intSub (hg.intMul (hf.intDiv hg))
+
+theorem Poly.intPowTwo {n : X → ℕ} (hn : Poly src (fun x => unary (n x))) :
+    Poly src (fun x => enc (2 ^ n x)) := by
+  have h := (Poly.replicate false hn).append (Poly.constant src [true])
+  simpa [signed, val_cat, value] using (Poly.constant src [false]).intSigned h
+
+theorem Poly.intNatCast {n : X → ℕ} (hn : Poly src (fun x => unary (n x))) :
+    Poly src (fun x => enc (n x : ℤ)) := by
+  obtain ⟨d, hd⟩ := hn.size
+  apply Poly.iterate (n := n) (F := fun _ i => enc (i : ℤ)) (d := d)
+  · exact hn.pair (Poly.constant src (enc 0))
+  · let s := fun z : LoopIndex n => enc (z.val.2 : ℤ)
+    simpa [s] using (Poly.refl s).intAdd (Poly.constant s (enc 1))
+  · intro x i hi
+    have h := hd x
+    have e : i.bits.length ≤ i := by
+      rw [Nat.size_eq_bits_len, Nat.size_le]
+      exact Nat.lt_two_pow_self
+    simp [enc, unary] at h ⊢
+    omega
 
 end OCT.Stack
