@@ -2,6 +2,7 @@ import OCT.DenseTransfer
 import OCT.Tabulate
 import OCT.Layers
 import OCT.Regions
+import OCT.Solver
 import RunSAT
 
 /-! A small compression step with explicit labels. The full network is its
@@ -321,13 +322,109 @@ def run (s : String) (b : Nat) : Except String Json := do
   else
     throw "H is not properly colored by vertex parity"
 
+/-! General graphs. Iterative.solve supplies the split and its proper
+coloring. Exhaust all proper matrix regions before allowing all of H.
+That last formula makes correctness independent of the minor checker. -/
+
+section
+variable (g : Instance W H) [DecidableRel g.inside] [DecidableRel g.cross]
+  [DecidableRel g.outside] (k : ℕ)
+
+/-- The second component counts actual SAT queries, including the last one. -/
+private def search : List (Finset H) → Option (Iterative.Assignment W H) × Nat
+  | [] => (RunSAT.region g Finset.univ k, 1)
+  | j :: js =>
+    match RunSAT.region g j k with
+    | some a => (some a, 1)
+    | none =>
+      let r := search js
+      (r.1, r.2 + 1)
+
+omit [LinearOrder H] in
+private theorem search_spec (hg : Enumerates g) (js : List (Finset H)) :
+    (∀ a, (search g k js).1 = some a → Iterative.Good g k a) ∧
+      ((search g k js).1 = none → ¬ solves g k) := by
+  induction js with
+  | nil =>
+    obtain ⟨yes,no⟩ := RunSAT.region_spec g hg Finset.univ k
+    refine ⟨yes,?_⟩
+    rintro e ⟨d,c,x,t,hb,hi,ho,hc⟩
+    exact no e ⟨d,c,x,t,hb,hi,ho,hc,by simp⟩
+  | cons j js ih =>
+    rw [search]
+    cases eq : RunSAT.region g j k with
+    | none => exact ih
+    | some a => simpa using (RunSAT.region_spec g hg j k).1 a eq
+
+/-- A conservative cap confines the exponential minor check and dense
+tables to at most 8 rows and 14 columns for b=1, or 6 and 10 for b=2. -/
+private def plan (hg : Enumerates g) (b : Nat) : List (Finset H) × String :=
+  if !(b == 1 && g.h.length ≤ 4 && g.w.length ≤ 3 ||
+       b == 2 && g.h.length ≤ 3 && g.w.length ≤ 2) then ([], "size-cap")
+  else
+    letI := Solver.orderH g hg
+    match regions g hg (fun v => g.h.idxOf v) b with
+    | .error _ => ([], "minor-check-failed")
+    | .ok (js, _) => (js.filter (· != Finset.univ), "matrix")
+
+private def indices {V : Type} (xs : List V) (test : V → Bool) : List Nat :=
+  (xs.zipIdx.filter (fun p => test p.1)).map Prod.snd
+
+private def event (file : String) (b : Nat) (p : List (Finset H) × String)
+    (r : Option (Iterative.Assignment W H) × Nat) : Json :=
+  let full := r.2 > p.1.length
+  let fallback := if !full then none
+    else some (if p.2 == "matrix" then "proper-regions-exhausted" else p.2)
+  let deleted := r.1.map fun (dw, _, dh, _) =>
+    Json.mkObj [("W", toJson (indices g.w dw)), ("H", toJson (indices g.h dh))]
+  Json.mkObj [("file", toJson file), ("b", toJson b),
+    ("prefixSize", toJson (g.w.length + g.h.length)), ("wSize", toJson g.w.length),
+    ("matrix", toJson (p.2 == "matrix")), ("fullReason", toJson fallback),
+    ("properRegions", toJson p.1.length), ("queries", toJson r.2),
+    ("testedH", toJson ((p.1 ++ [Finset.univ]).take r.2 |>.map
+      fun j => indices g.h (fun v => decide (v ∈ j)))),
+    ("deleted", toJson deleted)]
+
+end
+
+/-- Trace indices are local to the two sorted parts of the current prefix.
+Trace output goes to stderr, separate from the answer on stdout. -/
+def oracle (file : String) (b : Nat) : Iterative.Oracle :=
+  fun _ _ _ _ _ _ g _ _ _ k =>
+    if hg : Enumerates g then
+      let p := plan g hg b
+      let r := search g k p.1
+      dbg_trace (event g file b p r).compress
+      r.1
+    else none
+
+theorem correct (file : String) (b : Nat) : Iterative.Correct (oracle file b) := by
+  intro W H _ _ _ _ g _ _ _ k hg _
+  simp only [oracle, dite_eq_left hg]
+  exact search_spec g k hg (plan g hg b).1
+
+def general (n k : Nat) (edges : List (Nat × Nat)) (file : String) (b : Nat) :=
+  Iterative.solve (oracle file b) (correct file b) (RunSAT.graph n edges) k
+
+theorem general_iff (n k : Nat) (edges : List (Nat × Nat)) (file : String) (b : Nat) :
+    (general n k edges file b).found.isSome = true ↔ ∃ D : Finset (Fin n), D.card ≤ k ∧
+      ((RunSAT.graph n edges).induce {v | v ∉ D}).IsBipartite :=
+  Iterative.solve_iff (oracle file b) (correct file b) _ _
+
 end OCT.MatrixRun
 
 def main (args : List String) : IO Unit := do
-  let bstr :: path :: paths := args
-    | throw (IO.userError "usage: lean --run MatrixRun.lean b graph ...")
+  let general := args.head? == some "--general"
+  let bstr :: path :: paths := if general then args.drop 1 else args
+    | throw (IO.userError "usage: lean --run MatrixRun.lean [--general] b graph ...")
   let some b := bstr.toNat? | throw (IO.userError "b must be a natural number")
   for name in path :: paths do
-    let ans ← IO.ofExcept (OCT.MatrixRun.run (← IO.FS.readFile name) b)
     let file := (System.FilePath.mk name).fileName.getD name
+    let text ← IO.FS.readFile name
+    let ans ← if general then do
+      let (n,k,edges) ← IO.ofExcept (OCT.RunSAT.parse text)
+      if b == 0 || b > k+1 then throw (IO.userError "need 1 ≤ b ≤ k+1")
+      let r := OCT.MatrixRun.general n k edges file b
+      pure ((OCT.RunSAT.json r.found).mergeObj (Lean.Json.mkObj [("calls", Lean.toJson r.calls)]))
+    else IO.ofExcept (OCT.MatrixRun.run text b)
     IO.println (ans.mergeObj (Lean.Json.mkObj [("file", Lean.toJson file)])).compress

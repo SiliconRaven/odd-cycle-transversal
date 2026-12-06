@@ -1,0 +1,4 @@
+{"calls":4,"colors":[1,1,0,null,0,1,0],"file":"bowtie-path.txt","yes":true}
+{"calls":3,"colors":[1,1,0,0,null],"file":"bowtie-reordered.txt","yes":true}
+{"calls":3,"colors":[1,1,0,null,0],"file":"bowtie.txt","yes":true}
+{"calls":2,"file":"k4.txt","yes":false}

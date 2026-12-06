@@ -1,0 +1,12 @@
+{"b":1,"deleted":{"H":[],"W":[]},"file":"bowtie-path.txt","fullReason":"proper-regions-exhausted","matrix":true,"prefixSize":2,"properRegions":0,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[]},"file":"bowtie-path.txt","fullReason":null,"matrix":true,"prefixSize":4,"properRegions":2,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[0]},"file":"bowtie-path.txt","fullReason":null,"matrix":true,"prefixSize":6,"properRegions":5,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[1],"W":[]},"file":"bowtie-path.txt","fullReason":"size-cap","matrix":false,"prefixSize":7,"properRegions":0,"queries":1,"testedH":[[0,1,2,3,4]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[]},"file":"bowtie-reordered.txt","fullReason":"proper-regions-exhausted","matrix":true,"prefixSize":2,"properRegions":0,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[0]},"file":"bowtie-reordered.txt","fullReason":null,"matrix":true,"prefixSize":4,"properRegions":3,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[2],"W":[]},"file":"bowtie-reordered.txt","fullReason":null,"matrix":true,"prefixSize":5,"properRegions":4,"queries":4,"testedH":[[],[0],[1],[2]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[]},"file":"bowtie.txt","fullReason":"proper-regions-exhausted","matrix":true,"prefixSize":2,"properRegions":0,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[0]},"file":"bowtie.txt","fullReason":null,"matrix":true,"prefixSize":4,"properRegions":3,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":{"H":[1],"W":[]},"file":"bowtie.txt","fullReason":null,"matrix":true,"prefixSize":5,"properRegions":4,"queries":3,"testedH":[[],[0],[1]],"wSize":2}
+{"b":1,"deleted":{"H":[],"W":[]},"file":"k4.txt","fullReason":"proper-regions-exhausted","matrix":true,"prefixSize":2,"properRegions":0,"queries":1,"testedH":[[]],"wSize":2}
+{"b":1,"deleted":null,"file":"k4.txt","fullReason":"proper-regions-exhausted","matrix":true,"prefixSize":4,"properRegions":3,"queries":4,"testedH":[[],[0],[1],[0,1]],"wSize":2}
