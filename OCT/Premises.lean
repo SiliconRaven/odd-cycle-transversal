@@ -1,5 +1,5 @@
 import OCT.RegionSearch
-import OCT.Time
+import OCT.Resources
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 namespace OCT.Premises
@@ -169,4 +169,72 @@ theorem single_sublinear (hA : 0 ≤ A) (hB : 0 ≤ B) (hC : 0 < C)
     (Rates.index_rate ha hB hC hr) Rates.octRate_sublinear)
 
 end Classify
+
+/-- A polynomial in the successful fuel preserves a sublinear exponent. -/
+theorem slowdown {I T p a : ℕ} {z : ℝ} (hz : 0 ≤ z)
+    (ht : (T : ℝ) ≤ (I + 2 : ℝ)^p * (2 : ℝ)^z) :
+    (↑((I + T + 2)^a : ℕ) : ℝ) ≤ (I + 2 : ℝ)^((p + 2)*a) * (2 : ℝ)^((a : ℝ)*z) := by
+  let x := (I + 2 : ℝ)
+  have hx : 2 ≤ x := by unfold x; linarith
+  have hp : 1 ≤ x ^ p := one_le_pow₀ (by linarith)
+  have hb : 1 ≤ (2 : ℝ)^z := one_le_rpow (by norm_num) hz
+  have y : 1 ≤ x ^ p * (2 : ℝ)^z := one_le_mul_of_one_le_of_one_le hp hb
+  have hbase : (I : ℝ) + T + 2 ≤ x ^ (p+2) * (2 : ℝ)^z := calc
+    _ = x + T := by unfold x; ring
+    _ ≤ (x + 1) * (x ^ p * (2 : ℝ)^z) := by
+      change (T : ℝ) ≤ x ^ p * (2 : ℝ)^z at ht
+      linarith [le_mul_of_one_le_right (by linarith : 0 ≤ x) y]
+    _ ≤ x^2 * (x ^ p * (2 : ℝ)^z) := by gcongr; nlinarith
+    _ = _ := by rw [pow_add]; ring
+  push_cast
+  calc
+    _ ≤ (x ^ (p+2) * (2 : ℝ)^z)^a := pow_le_pow_left₀ (by positivity) hbase _
+    _ = _ := by rw [mul_pow, ← pow_mul, mul_comm (a : ℝ), rpow_mul (by norm_num), rpow_natCast]
+
+def thresholdDegree (C e : ℕ) := (Resources.varDegree C + 2) * (9 * e) + 1
+
+theorem threshold {k I L C e i : ℕ} {f : ℕ → ℝ} (hi : i ≤ Nat.log 2 (k+1)) (hI : 0 < I) :
+    let n := Rates.padded C (k+1) i
+    max 1 (max (Resources.base k I L i) ((n + 2)^(9*e) * ⌈exp (f n)⌉₊)) ≤
+      Time.work k I L (thresholdDegree C e) C f i := by
+  let q := Resources.base k I L i
+  let n := Rates.padded C (k+1) i
+  let d := thresholdDegree C e
+  let t := ⌈exp (f n)⌉₊
+  have hq : 2 ≤ q := (Resources.base_bounds k I L i).1
+  have ht : 0 < t := Nat.ceil_pos.mpr (exp_pos _)
+  have h₁ : q ≤ q^d := by
+    have hd : 1 ≤ d := by unfold d thresholdDegree; omega
+    simpa using Nat.pow_le_pow_right (by omega : 0 < q) hd
+  have h₂ : (n+2)^(9*e) ≤ q^d := by
+    have hn : Resources.Within q (Resources.varDegree C) n := Resources.padded C hi
+    exact (((hn.succ hq).succ hq).pow (9*e)).raise (by omega) (Nat.le_succ _)
+  have h₃ : q^d * t ≤ I * q^d * t := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ hI)
+  have hq' := (h₁.trans (Nat.le_mul_of_pos_right _ ht)).trans h₃
+  exact max_le ((by omega : 1 ≤ q).trans hq')
+    (max_le hq' ((Nat.mul_le_mul_right _ h₂).trans h₃))
+
+/-- Some integer threshold bounds the work of the restart schedule.
+The exponent here is independent of the instance length I. -/
+theorem restart_budget {A : ℝ} {k I L C e a : ℕ} {f : ℕ → ℝ}
+    (hI : 0 < I) (hA : 0 ≤ A) (hf : ∀ n, 0 ≤ f n)
+    (hL : (L : ℝ) ≤ exp (A * log ((k : ℝ) + 3) ^ 2)) :
+    let d := thresholdDegree C e
+    ∃ i ≤ Nat.log 2 (k+1),
+      let n := Rates.padded C (k+1) i
+      let t := max 1 (max (Resources.base k I L i) ((n+2)^(9*e) * ⌈exp (f n)⌉₊))
+      (↑((I + t + 2)^a : ℕ) : ℝ) ≤
+        (I + 2 : ℝ)^((3*d+5)*a) * (2 : ℝ)^((a : ℝ) * joint A d C f k) := by
+  let d := thresholdDegree C e
+  obtain ⟨i, hi, h⟩ := joint_budget (I := I) (c := d) (C := C) hA hf hL
+  refine ⟨i, hi, ?_⟩
+  have hd := threshold (L := L) (C := C) (e := e) (f := f) hi hI
+  have hw : Time.work k I L d C f i ≤ (Nat.log 2 (k+1)+1) * (Time.work k I L d C f i + 1) :=
+    (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  exact slowdown (p := 3*d+3) (binary_nonneg _ _) ((Nat.cast_le.mpr (hd.trans hw)).trans h)
+
+theorem scaled_tendsto {g : ℕ → ℝ} (h : Tendsto (fun k : ℕ => g k / k) atTop (nhds 0))
+    (a : ℝ) : Tendsto (fun k : ℕ => a * g k / k) atTop (nhds 0) := by
+  simpa only [mul_div_assoc, mul_zero] using h.const_mul a
+
 end OCT.Premises
