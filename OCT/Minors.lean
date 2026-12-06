@@ -277,6 +277,14 @@ theorem det {n : ℕ} (A : Matrix (Fin n) (Fin n) (Polynomial ℤ))
     rw [hbits] at hh
     exact hh
 
+theorem det' {α : Type*} [Fintype α] [DecidableEq α]
+    (A : Matrix α α (Polynomial ℤ)) (h : ∀ i j, Small (A i j) d b) :
+    let n := Fintype.card α
+    Small A.det (n*d) (n*(b+n*d+n)) := by
+  let e := (Fintype.equivFin α).symm
+  simpa only [Matrix.det_submatrix_equiv_self] using
+    det (A.submatrix e e) (fun i j => h (e i) (e j))
+
 end Small
 
 theorem minor_small (a : ι → ρ → Polynomial ℤ) {d b n : ℕ}
