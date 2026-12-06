@@ -157,14 +157,14 @@ open Counter (Sat)
 
 abbrev Var (T : Type) := T × Option Bool
 
-private def one (u : T) : Counter.CNF (Var T) :=
+def one (u : T) : Counter.CNF (Var T) :=
   let d := (u, none)
   let r := (u, some false)
   let b := (u, some true)
   [[(d,true), (r,true), (b,true)], [(d,false), (r,false)],
     [(d,false), (b,false)], [(r,false), (b,false)]]
 
-private def forbid (p : (T × Bool) × (T × Bool)) : List (Var T × Bool) :=
+def forbid (p : (T × Bool) × (T × Bool)) : List (Var T × Bool) :=
   [((p.1.1, some p.1.2), false), ((p.2.1, some p.2.2), false)]
 
 def deleted (a : Var T → Bool) (u : T) := a (u, none)
@@ -186,7 +186,7 @@ variable (G : Instance T H) [DecidableEq H]
   [DecidableRel G.inside] [DecidableRel G.outside] [DecidableRel G.cross]
 
 /-- Test both kinds of conflicts, including incidences at the same terminal. -/
-private def bad (p : (T × Bool) × (T × Bool)) : Bool :=
+def bad (p : (T × Bool) × (T × Bool)) : Bool :=
   let ((u,i),(w,j)) := p
   decide (G.inside u w ∧ i = j) ||
     G.h.any (fun v =>
@@ -310,7 +310,7 @@ theorem Restricted.solves {G : Instance T H} {J : Finset H} {k : Nat}
   obtain ⟨d,c,x,t,b,i,o,e,_⟩ := h
   exact ⟨d,c,x,t,b,i,o,e⟩
 
-private def select (p : H → Prop) [DecidablePred p] : List H → List (Subtype p)
+def select (p : H → Prop) [DecidablePred p] : List H → List (Subtype p)
   | [] => []
   | x :: xs => if h : p x then ⟨x,h⟩ :: select p xs else select p xs
 
@@ -484,7 +484,7 @@ theorem labels_all (allT : ∀ u, u ∈ G.w) (x : BudgetVar G) : x ∈ labels G 
     rcases i with _ | (_|_) <;> simp
   · exact List.mem_append_right _ (List.mem_map.mpr ⟨z, List.mem_finRange _, rfl⟩)
 
-private def wire : T ⊕ Fin (20 * G.w.length) → BudgetVar G
+def wire : T ⊕ Fin (20 * G.w.length) → BudgetVar G
   | .inl u => .inl (u, none)
   | .inr z => .inr z
 
