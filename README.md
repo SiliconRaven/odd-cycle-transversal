@@ -4,7 +4,7 @@
 
 - [无条件主定理](OCT/Unconditional.lean)
 - [数学证明](PROOF.md)和[逐节核验索引](FORMALIZATION.md)
-- [独立删点 IOCT 的条件下界和固定端点版本](IOCT.md)
+- [独立删点 IOCT 的双向等价与条件下界](IOCT.md)
 - [可执行的图算法、样例和运行结果](#实际跑图)
 
 ## 结论

@@ -1,12 +1,12 @@
-import IOCT.Barrier
-import IOCT.Pack
+import IOCT.Result
 import IOCT.Gap
-import IOCT.PinnedBarrier
 import Lean.Util.CollectAxioms
 
 open Lean in
 run_cmd do
-  for name in [``IOCT.encoded_iff, ``IOCT.effective_clique, ``IOCT.weak_clique,
+  for name in [``IOCT.subexp_iff_pinned, ``IOCT.clique_consequence,
+      ``IOCT.conditional_lower_bound, ``IOCT.oct_rate_excluded,
+      ``IOCT.encoded_iff, ``IOCT.effective_clique, ``IOCT.weak_clique,
       ``IOCT.oct_rate_implies_clique, ``IOCT.Selector.ordinary_lower,
       ``IOCT.Pack.lower_bound, ``IOCT.Gap.independent_minimum,
       ``IOCT.Pinned.encoded_iff, ``IOCT.Pinned.effective_clique,

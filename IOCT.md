@@ -1,6 +1,10 @@
-# 独立奇环删除与团问题
+# 独立奇环删除的双向等价与条件下界
 
-**结论是条件下界。** 如果一般图 IOCT 有确定性的、收敛阈值可计算的 $2^{o(k)}n^{O(1)}$ 算法，团问题就有固定参数算法。由团问题的标准完备性，这意味着 $\mathrm{FPT}=\mathrm W[1]$。因此在 $\mathrm{FPT}\ne\mathrm W[1]$ 假设下，不能把本仓库普通 OCT 的时间界推广到 IOCT。**这里没有证明复杂性类分离，也没有无条件判定 IOCT 是否存在这样的算法。**
+**无条件等价。** 一般图 IOCT 存在确定性 $2^{o(k)}n^{O(1)}$ 判定算法，当且仅当二分图上两个固定端点之间的独立点割也存在这样的算法。两边都以删除预算 $k$ 计时，端点不可删，无须假定收敛阈值可计算。
+
+**条件下界。** 如果其中任一问题的次指数上界有可计算的收敛阈值，团问题就有固定参数算法。由团问题的标准完备性，这意味着 $\mathrm{FPT}=\mathrm W[1]$。因此在 $\mathrm{FPT}\ne\mathrm W[1]$ 假设下，不能把本仓库普通 OCT 的显式时间界推广到 IOCT。
+
+[Lean 主定理](IOCT/Result.lean)分别陈述这两项结论。**没有证明团问题不能固定参数求解，也没有证明团问题能固定参数求解就足以推出 IOCT 次指数时间。IOCT 次指数算法的无条件存在性仍未解决。**
 
 [普通 OCT 与删边二分化的无条件定理](OCT/Unconditional.lean)不受影响。三个问题在 [*After ETH* 第 13 节](https://arxiv.org/html/2612.03668v1#S13)一同提出。下面的二叉树选择借鉴了该文[第 12.2 节](https://arxiv.org/html/2612.03668v1#S12.SS2)对最小权重 3-SAT 的下界。
 
@@ -47,6 +51,24 @@ $$g(K)\le K/(6(r+1)).$$
 
 这里预算不可省略。对二分图中互不相邻的两个固定端点，若不限制删点数，删掉源点的全部邻居就是独立割。若两端点相邻，保留它们就无法切断这条边。[单端点对引理与反例](IOCT/Gap.lean)说明了为什么从一般 $C_6$ 列表同态的困难性不能直接断言这个无预算问题也困难。
 
+## 双向等价如何成立
+
+这里比较的是两种问题有没有统一的次指数判定算法。每个算法都必须用同一台固定的确定性多带图灵机处理所有输入，计时到首次停机。固定端点版本仅要求机器在二分图上正确，两个端点分别编号为 0 和 1。
+
+### 用 IOCT 算法求固定端点独立割
+
+对二分图 $G$ 再造一份参考图，让参考图的点都不可删。原图的源点与参考图对应点之间连一条边。原图的汇点与其对应点之间连一条两边长的路径。因此源点在两份图上必须异色，汇点必须同色。
+
+给新锚点挂 $n+2$ 个三角形，把它接到参考图的所有点、原图的两个端点以及新路径的中间点上。令预算为 $\min(k,n)+1$。锚点必删，独立性保证这些邻点全部保留。沿原图的任何存活边，两端点相对参考配色的翻转位必须相同。源点和汇点的翻转位不同，故它们已经分离。反之，给定独立割，把源点所在连通块的配色翻转就能满足要求。这个构造不需要预先求二分染色，输出 $4n+6$ 个点。[图论证明](IOCT/Forward.lean) · [机器时间证明](IOCT/ForwardTime.lean)
+
+### 用固定端点独立割算法求 IOCT
+
+先用普通 OCT 的无条件次指数算法找出删点集 $W$ 和余图的配色。若普通 OCT 无解，IOCT 必然无解。有解时，余图保留原来的二部划分。把 $W$ 中每个点换成一个小图，在左右两侧各放一个端口，确保原图任意一条边都可以接到相反的两侧。
+
+小图用两组六环和同邻域副本，强制两个端口表达同一状态。表示两种保留色时，需要 5 个删除名额。表示删除时，需要 6 个。可通过和锚点相邻来禁用某种保留色，用多于预算的同邻域副本来禁用删除。于是新图只剩两个真正不可删的端点。新预算为 $\min(k,n)+5|W|\le6k$。端口状态的额外费用恰好计数原图删点。原图上相邻两点都删除，会使新图一条边两端都被删除，因此不合法。[六环构造](IOCT/ReverseGadget.lean) · [预算与可行性](IOCT/Reverse.lean) · [机器时间证明](IOCT/ReverseTime.lean)
+
+两次归约都不会把未知的速率函数或截止时间交给机器。运行上界允许取 $0\le j\le6k+1$ 上的最大指数，从而处理预算变化和非单调速率。如果原指数是 $o(j)$，这个最大值仍是 $o(k)$。模拟和重启只有固定次多项式开销。[时间界证明](IOCT/RestartBound.lean)
+
 ## 同时覆盖所有最优解为什么行不通
 
 去掉叶子之间的冲突边，令 $r=h$。每棵树有 $2^h$ 种选择，每种选择都达到最小独立删除预算。一个大小为 $s$ 的候选区域最多包含 $s^r$ 组指定标记。即使只需覆盖各最优解在指定普通 OCT 之外的部分，区域总数仍至少为 $2^{hr}/s^r$。取 $s$ 为预算的任意固定次多项式，这需要 $2^{K-o(K)}$ 个区域，输入规模的任意固定次多项式也无法吸收。
@@ -60,4 +82,14 @@ $$g(K)\le K/(6(r+1)).$$
 - [全部最优解的覆盖下界](IOCT/Pack.lean)、[9 点反例](IOCT/Gap.lean)
 - [可执行的小图程序和实验记录](independent-runs/README.md)。程序使用精确 SAT 搜索，无次指数速度保证。
 
-在已配置的 Lean 环境中运行 `lake build IOCT`。公开主引理的传递公理由 [IOCT.lean](IOCT.lean) 检查。
+在已配置的 Lean 环境中运行 `lake build IOCT`。[IOCT.lean](IOCT.lean) 自动检查主要定理的传递公理，只允许 `propext`、`Classical.choice` 和 `Quot.sound`。可以在 PowerShell 7 中导出定理及其依赖，从空环境重放。
+
+~~~powershell
+lake build IOCT
+New-Item -ItemType Directory -Force .tools | Out-Null
+lake env leanexport IOCT RunIndependent -- IOCT.subexp_iff_pinned IOCT.conditional_lower_bound IOCT.oct_rate_excluded IOCT.clique_consequence IOCT.Pack.lower_bound IOCT.Selector.ordinary_lower IOCT.Gap.independent_minimum IOCT.Gap.pinned_singletons IOCT.RunIndependent.run_iff > .tools/ioct.ndjson
+leanchecker --from-export .tools/ioct.ndjson
+python -B independent-runs/check.py
+~~~
+
+证明入口是 [IOCT/Result.lean](IOCT/Result.lean)。`subexp_iff_pinned` 没有算法假设。`conditional_lower_bound` 和 `oct_rate_excluded` 接受假设 `¬ CliqueFPT`。`clique_consequence` 处理不要求有效收敛的速率。机器时间结论都指判定，跑图程序另可输出见证。
