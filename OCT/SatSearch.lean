@@ -201,6 +201,29 @@ theorem search_bounds (F : Formula n) (hw : Width3 F) (hc : Covers F) :
     exact ⟨⟨hw,hc,by omega⟩,hq⟩
   · simp [search, h, hw, hc]
 
+private theorem walk_congr (dec' : SAT) (xs : List (Fin n)) (F : Formula n)
+    (agree : ∀ Q ∈ (walk dec xs F).2, dec n Q = dec' n Q) :
+    walk dec xs F = walk dec' xs F := by
+  induction xs generalizing F with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [walk, List.forall_mem_cons] at agree
+    simp only [walk, ← agree.1, ih _ agree.2]
+
+/-- A decision backend influences the result only at the queries on its
+actual branch. The second backend need not agree on any other input. -/
+theorem search_congr (dec' : SAT) (F : Formula n)
+    (agree : ∀ Q ∈ (search dec F).2, dec n Q = dec' n Q) :
+    search dec F = search dec' F := by
+  by_cases h : dec n F = true
+  · simp only [search, h, ↓reduceIte, List.forall_mem_cons] at agree
+    have h' : dec' n F = true := agree.1.symm
+    simp only [search, h, h', ↓reduceIte, walk_congr dec dec' _ _ agree.2]
+  · have h' : dec' n F ≠ true := by
+      rw [← agree F (by simp [search, h])]
+      exact h
+    simp [search, h, h']
+
 end Search
 
 theorem literal_bound (F : Formula n) (hw : Width3 F) : F.flatten.length ≤ 3 * F.length := by
