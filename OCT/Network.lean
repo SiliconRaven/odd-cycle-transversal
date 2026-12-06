@@ -282,6 +282,31 @@ theorem cost_filter {V : Type} [DecidableEq V] (l : List V) (nd : l.Nodup)
     simp only [cost, List.map_cons, List.sum_cons] at *
     cases d v <;> simp [hn,h,Nat.add_comm]
 
+/-- Recover a solution with all its interior deletions in the given region. -/
+theorem restricted (G : Instance W H) (hg : Enumerates G) {k : ℕ} {D J : Finset H}
+    (hi : ProperOn G.inside K c) (ext : Extends G K c D)
+    (hb : Fintype.card W - K.card + D.card ≤ k) (sub : D ⊆ J) :
+    ∃ (d c : W → Bool) (x t : H → Bool),
+      cost G.w d + cost G.h x ≤ k ∧ proper G.inside d c ∧ proper G.outside x t ∧
+      (∀ u v, G.cross u v → d u = false → x v = false → c u ≠ t v) ∧
+      (∀ v, v ∉ J → x v = false) := by
+  obtain ⟨t,ho,hc⟩ := ext
+  let d := fun w => decide (w ∉ K)
+  let x := fun v => decide (v ∈ D)
+  have eq : Finset.univ.filter (fun w => d w = true) = Finset.univ \ K := by
+    ext w; simp [d]
+  have eq' : Finset.univ.filter (fun v => x v = true) = D := by ext v; simp [x]
+  refine ⟨d,c,x,t,?_,?_,?_,?_,?_⟩
+  · rw [cost_filter _ hg.wnodup, cost_filter _ hg.hnodup, hg.wtotal, hg.htotal, eq, eq',
+      Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ]
+    exact hb
+  · simpa [proper,ProperOn,d] using hi
+  · simpa [proper,x] using ho
+  · simpa [d,x] using hc
+  · intro v hv
+    have hd : v ∉ D := fun h => hv (sub h)
+    simp [x,hd]
+
 theorem solves_iff_interior (G : Instance W H) (hg : Enumerates G) (k : ℕ) :
     solves G k ↔ ∃ K c D, ProperOn G.inside K c ∧ IsCut (original G) K c (interior D) ∧
       Fintype.card W - K.card + D.card ≤ k := by
@@ -300,19 +325,9 @@ theorem solves_iff_interior (G : Instance W H) (hg : Enumerates G) (k : ℕ) :
     · exact fun u v e hu hv => ho u v e ((live u).mp hu) ((live v).mp hv)
     · exact fun u v e hu hv => hc u v e ((keep u).mp hu) ((live v).mp hv)
   · rintro ⟨K,c,D,hi,cut,hb⟩
-    obtain ⟨t,ho,hc⟩ := (interior_iff_extends G D).mp cut
-    let d := fun w => decide (w ∉ K)
-    let x := fun v => decide (v ∈ D)
-    have eq : Finset.univ.filter (fun w => d w = true) = Finset.univ \ K := by
-      ext w; simp [d]
-    have eq' : Finset.univ.filter (fun v => x v = true) = D := by ext v; simp [x]
-    refine ⟨d,c,x,t,?_,?_,?_,?_⟩
-    · rw [cost_filter _ hg.wnodup, cost_filter _ hg.hnodup, hg.wtotal, hg.htotal, eq, eq',
-        Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ]
-      exact hb
-    · simpa [proper,ProperOn,d] using hi
-    · simpa [proper,x] using ho
-    · simpa [d,x] using hc
+    obtain ⟨d,c',x,t,hb',hi',ho,hc,_⟩ :=
+      restricted G hg hi ((interior_iff_extends G D).mp cut) hb (J := D) (fun _ h => h)
+    exact ⟨d,c',x,t,hb',hi',ho,hc⟩
 
 theorem solves_iff_successful (G : Instance W H) (hg : Enumerates G) {k : ℕ}
     (hm : Fintype.card W = k + 1) :
