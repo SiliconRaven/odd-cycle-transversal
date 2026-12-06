@@ -252,7 +252,7 @@ private theorem walk_cost {E : Graph L} {w : Weight L} {s} (hs : optimal E w s)
   rw [sub_eq_add_neg, value_add, value_neg] at hz
   omega
 
-private def index (i j : Fin L) := (finProdFinEquiv (i,j)).val
+def index (i j : Fin L) := (finProdFinEquiv (i,j)).val
 
 private theorem index_eq (i j a b : Fin L) : index i j = index a b ↔ i = a ∧ j = b := by
   simp only [index, ← Fin.ext_iff, Equiv.apply_eq_iff_eq, Prod.mk.injEq]
@@ -297,12 +297,12 @@ private theorem avoid {α : Type*} [Fintype α] {p D : ℕ} [Fact p.Prime]
   simp only [id_eq, P, Polynomial.eval_prod]
   exact prod_eq_zero (mem_filter.mpr ⟨mem_univ _, hn⟩) hi
 
-private def radix (L p : ℕ) := (L + 1) * p
+def radix (L p : ℕ) := (L + 1) * p
 
-private def digit (p x : ℕ) : Weight L :=
+def digit (p x : ℕ) : Weight L :=
   fun i j => ((x : ZMod p) ^ index i j).val
 
-private def update (w : Weight L) (p x : ℕ) : Weight L :=
+def update (w : Weight L) (p x : ℕ) : Weight L :=
   fun i j => radix L p * w i j + digit p x i j
 
 private theorem update_eval {p : ℕ} [Fact p.Prime] (x : ZMod p) (w : Weight L) (F : Flow L) :
@@ -443,7 +443,7 @@ private theorem unique_optimal {E : Graph L} {w : Weight L} {p k : ℕ}
   simpa using Fintype.card_le_of_injective j hi'
 
 /-- The list index specifies one evaluation point per round in base p. -/
-private def packed (L p : ℕ) : ℕ → ℕ → Weight L
+def packed (L p : ℕ) : ℕ → ℕ → Weight L
   | 0, _ => fun _ _ => 0
   | k+1, j => update (packed L p k (j / p)) p (j % p)
 
@@ -467,7 +467,7 @@ private theorem packed_rigid {E : Graph L} (hE : ∃ s, feasible E s)
       intro a b F G hF hG
       exact hx hF hG
 
-private theorem packed_bound {p : ℕ} [Fact p.Prime] (k j : ℕ) (a b : Fin L) :
+theorem packed_bound {p : ℕ} [Fact p.Prime] (k j : ℕ) (a b : Fin L) :
     packed L p k j a b < radix L p ^ k := by
   induction k generalizing j with
   | zero => simp [packed]
@@ -481,7 +481,7 @@ private theorem packed_bound {p : ℕ} [Fact p.Prime] (k j : ℕ) (a b : Fin L) 
 
 def threshold (L : ℕ) := (2*L)^4 * (L*L) + L + 1
 
-private theorem exists_prime (L : ℕ) :
+theorem exists_prime (L : ℕ) :
     ∃ p : ℕ, p.Prime ∧ threshold L < p ∧ p ≤ 2 * threshold L :=
   Nat.exists_prime_lt_and_le_two_mul _ (by unfold threshold; omega)
 
