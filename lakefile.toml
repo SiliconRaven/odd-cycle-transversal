@@ -14,4 +14,4 @@ rev = "225558fa01522cc77217ded9ca1f576067756409"
 
 [[lean_lib]]
 name = "OCT"
-roots = ["OCT", "Compression", "Closest", "Cover"]
+roots = ["OCT", "Compression", "Closest", "Cover", "RunSAT", "RunGraph"]
