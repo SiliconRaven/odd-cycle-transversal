@@ -102,9 +102,12 @@ def join (S A : Finset V) (c : ↥A → Bool) (t : ↥(S \ A) → Bool) (v : V) 
     (v : ↥(S \ A)) : join S A c t v = t v := by
   simp [join, v.property, (Finset.mem_sdiff.mp v.property).2]
 
+/-- Materialize the coloring once so queries in the next compression
+do not recursively evaluate earlier prefixes. -/
 def assemble (S A : Finset V) (a : Assignment ↥A ↥(S \ A)) : Solution V :=
   let (d,c,x,t) := a
-  (S.filter (fun v => join S A d x v = true), join S A c t)
+  let blue := S.filter (fun v => join S A c t v = true)
+  (S.filter (fun v => join S A d x v = true), fun v => decide (v ∈ blue))
 
 private theorem cost_part (A : Finset V) (d : V → Bool) :
     cost ((Finset.univ : Finset ↥A).sort (· ≤ ·)) (fun v => d v) =
@@ -154,7 +157,7 @@ theorem Good.valid_assemble (A : Finset V) (sub : A ⊆ S) (base : V → Bool) (
   · intro u v e hu hv du dv
     have liveu : join S A d x u = false := by simpa [assemble,hu] using du
     have livev : join S A d x v = false := by simpa [assemble,hv] using dv
-    change join S A c t u ≠ join S A c t v
+    simp [assemble,hu,hv]
     by_cases eu : u ∈ A <;> by_cases ev : v ∈ A <;>
       simp [join, eu, ev, hu, hv] at liveu livev ⊢
     · exact hi _ _ e liveu livev
