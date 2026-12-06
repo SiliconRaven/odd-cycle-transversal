@@ -117,7 +117,8 @@ theorem Reached.ratio (st : Reached v l₀ c₀ xs l c) (hr : Rectangle l₀)
   rw [he _ (by simpa using hp), minor_singleton, mul_div_cancel_left₀ _ hd]
 
 omit [DecidableEq ι] [DecidableEq ρ] in
-private theorem argmax_congr (l : List (ι × ρ)) (f g : ι × ρ → Γ₀)
+theorem argmax_congr {α β : Type*} [LinearOrder α] [LinearOrder β]
+    (l : List (ι × ρ)) (f : ι × ρ → α) (g : ι × ρ → β)
     (ord : ∀ x ∈ l, ∀ y ∈ l, f x < f y ↔ g x < g y) :
     l.argmax f = l.argmax g := by
   induction l with
@@ -212,6 +213,11 @@ variable {p q : Polynomial ℤ} {d e b a : ℕ}
 
 theorem mono (h : Small p d b) (hd : d ≤ e) (hb : b ≤ a) : Small p e a :=
   ⟨h.1.trans hd, fun k => (h.2 k).trans (pow_le_pow_right₀ (by decide) hb)⟩
+
+theorem sub (hp : Small p d b) (hq : Small q d b) : Small (p-q) d (b+1) := by
+  refine ⟨(Polynomial.natDegree_sub_le _ _).trans (max_le hp.1 hq.1), fun k => ?_⟩
+  rw [Polynomial.coeff_sub, pow_succ, mul_two]
+  exact (abs_sub _ _).trans (add_le_add (hp.2 k) (hq.2 k))
 
 theorem neg (h : Small p d b) : Small (-p) d b := by simpa [Small] using h
 
